@@ -1,7 +1,7 @@
 # MSeq Embedded
 
 ## Targeted Microcontroller
-* STM32F411CE
+* STM32F413CHU6
 
 ## Development Tools
 * probe-rs
