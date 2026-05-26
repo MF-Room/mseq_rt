@@ -6,7 +6,7 @@ edition = "2024"
 
 [dependencies]
 cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
-stm32f4xx-hal = { version = "0.22.1", features = ["stm32f411"] }
+stm32f4xx-hal = { version = "0.22.1", features = ["stm32f413"] }
 embedded-hal-nb = "1.0.0"
 rtt-target = "0.6.1"
 panic-rtt-target = "0.2.0"

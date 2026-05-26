@@ -3,7 +3,7 @@ rustflags = [
   "-C", "linker=flip-link",
   "-C", "link-arg=-Tlink.x",
 ]
-runner = "probe-rs run --chip STM32F411CEUx"
+runner = "probe-rs run --chip STM32F413CHUx"
 
 [build]
 target = "thumbv7em-none-eabihf"

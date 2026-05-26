@@ -1,4 +1,4 @@
-CHIP := --chip STM32F411CEUx
+CHIP := --chip STM32F413CHUx
 GDB ?= arm-none-eabi-gdb
 SIZE ?= arm-none-eabi-size
 PACKAGE := -p kernel
