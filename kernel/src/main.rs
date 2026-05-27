@@ -42,7 +42,10 @@ mod app {
     use crate::midi_connection::MidiOut;
     use crate::midi_input::MidiInputHandler;
     use crate::rtt_logger;
-    use crate::{heap, rtt_logger::RttLogger};
+    use crate::{
+        heap,
+        rtt_logger::{LOG_LEVEL, RttLogger},
+    };
     use user::conductor;
 
     //TODO: understand and add comment
@@ -68,9 +71,9 @@ mod app {
         is_master: bool,
     }
 
-    #[init(local = [logger: RttLogger = RttLogger {level: log::LevelFilter::Off} ])]
+    #[init(local = [logger: RttLogger = RttLogger::new(LOG_LEVEL)])]
     fn init(mut cx: init::Context) -> (Shared, Local) {
-        rtt_logger::RttLogger::init(cx.local.logger, log::LevelFilter::Trace);
+        rtt_logger::RttLogger::init(cx.local.logger);
         trace!("Init");
 
         // Initilialize allocator
