@@ -78,4 +78,10 @@ impl mseq_core::MidiOut for MidiOut {
         debug!("Send PC: Channel: {channel_id}, value: {value}");
         Ok(write(&mut self.tx, &[PC | (channel_id - 1), value])?)
     }
+    fn send_pitch_bend(&mut self, channel_id: u8, value: u16) -> Result<(), MidiError> {
+        debug!("Send Pitch Bend: Channel: {channel_id}, value: {value}");
+        let lsb = (value & 0x7F) as u8;
+        let msb = ((value >> 7) & 0x7F) as u8;
+        Ok(write(&mut self.tx, &[0xE0 | (channel_id - 1), lsb, msb])?)
+    }
 }

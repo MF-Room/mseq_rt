@@ -31,6 +31,7 @@ mod app {
     use stm32f4xx_hal::{
         pac::USART1,
         prelude::*,
+        rcc,
         rtc::Rtc,
         serial::{
             Config, Rx, Serial,
@@ -79,13 +80,12 @@ mod app {
         // Initilialize allocator
         heap::allocator_init();
 
-        // GPIO
-        let gpioa = cx.device.GPIOA.split();
-        let gpiob = cx.device.GPIOB.split();
+        // Clocks and GPIO
+        let mut rcc = cx.device.RCC.freeze(rcc::Config::hse(25.MHz()));
+        let gpioa = cx.device.GPIOA.split(&mut rcc);
+        let gpiob = cx.device.GPIOB.split(&mut rcc);
 
         // Serial connection
-        let rcc = cx.device.RCC.constrain();
-        let clocks = rcc.cfgr.use_hse(25.MHz()).freeze();
         let rx_1 = gpiob.pb3.into_alternate();
         let tx_1 = gpioa.pa15.into_alternate();
         let pa1 = gpioa.pa1.into_floating_input();
@@ -105,7 +105,7 @@ mod app {
                 .parity_none()
                 .stopbits(STOP1)
                 .dma(DmaConfig::None),
-            &clocks,
+            &mut rcc,
         )
         .expect("Failed to initialize serial");
         let (tx, mut rx) = serial.split();
@@ -116,9 +116,9 @@ mod app {
             cx.device.I2C1,
             (gpiob.pb6, gpiob.pb7),
             stm32f4xx_hal::i2c::Mode::standard(50.kHz()),
-            &clocks,
+            &mut rcc,
         );
-        let delay = cx.device.TIM3.delay_us(&clocks);
+        let delay = cx.device.TIM3.delay_us(&mut rcc);
         let display = driver::Lcd::new(i2c, delay);
         //let display = None;
 
@@ -130,7 +130,7 @@ mod app {
         let mut mseq_ctx = mseq_core::Context::default();
 
         // Clock
-        let mut rtc = Rtc::new(cx.device.RTC, &mut cx.device.PWR);
+        let mut rtc = Rtc::new(cx.device.RTC, &mut rcc, &mut cx.device.PWR);
         let clock_period = mseq_ctx.get_period_us() as u32;
         if is_master {
             rtc.enable_wakeup(clock_period.micros::<1, 1_000_000>().into());
