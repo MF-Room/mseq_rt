@@ -2,6 +2,7 @@
 
 ## TODO
 * In slave mode we should still print something eventhough we don't receive a clock signal.
+* For programming make it work on the different platforms
 
 ## Targeted Microcontroller
 * STM32F413CHU6
