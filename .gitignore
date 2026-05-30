@@ -2,3 +2,4 @@ target/
 Cargo.lock
 track_bin/
 mseq.bin
+.DS_Store
