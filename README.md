@@ -1,5 +1,8 @@
 # MSeq Embedded
 
+## TODO
+* In slave mode we should still print something eventhough we don't receive a clock signal.
+
 ## Targeted Microcontroller
 * STM32F413CHU6
 

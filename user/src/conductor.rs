@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 use alloc::{format, vec};
-use log::{debug, trace};
+use log::{debug, info, trace};
 use mseq_core::*;
 use postcard::from_bytes;
 
@@ -107,6 +107,7 @@ impl Default for UserConductor {
 
 impl UserConductor {
     pub fn display_text(&self, context: &Context) -> driver::DisplayText {
+        info!("display");
         let line0 = heapless::String::try_from(" -- Mseq -- ").unwrap();
         let line1 =
             heapless::String::try_from(format!("Bpm: {}", context.get_bpm()).as_str()).unwrap();

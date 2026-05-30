@@ -26,7 +26,8 @@ flash_debug:
 program:
 	$(MAKE) build
 	cargo objcopy --release -- -O binary $(BIN)
-	stm32flash -w $(BIN) -v -g 0x0 /dev/ttyUSB0
+	#stm32flash -w $(BIN) -v -g 0x0 /dev/ttyUSB0
+	stm32flash -w $(BIN) -v -g 0x0 /dev/tty.usbserial-2320
 
 size:
 	cargo build $(PACKAGE) -r
