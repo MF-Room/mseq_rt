@@ -176,7 +176,7 @@ mod app {
         heap::allocator_init();
 
         // Clocks and GPIO
-        let mut rcc = cx.device.RCC.freeze(rcc::Config::hse(25.MHz()));
+        let mut rcc = cx.device.RCC.freeze(rcc::Config::hse(25.MHz()).sysclk(100.MHz()));
         let gpioa = cx.device.GPIOA.split(&mut rcc);
         let gpiob = cx.device.GPIOB.split(&mut rcc);
 
