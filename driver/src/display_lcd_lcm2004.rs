@@ -1,4 +1,4 @@
-use log::{debug, error, info};
+use log::{error, info};
 use stm32f4xx_hal::{
     pac::{I2C1, TIM3},
     timer::DelayUs,

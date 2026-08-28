@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 use alloc::{format, vec};
-use log::{debug, info, trace};
+use log::{info, trace};
 use mseq_core::*;
 use postcard::from_bytes;
 
@@ -69,6 +69,7 @@ impl Conductor for UserConductor {
 
     fn handle_input(
         &mut self,
+        _input_id: usize,
         input: mseq_core::MidiMessage,
         _context: &Context,
     ) -> Vec<Instruction> {

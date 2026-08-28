@@ -371,23 +371,36 @@ mod app {
 
     /// Starts the sequencer — spawned by `midi_int` on receipt of a MIDI Start (0xFA).
     /// Only active in slave mode.
-    #[task(priority = 3, shared = [mseq_ctx])]
+    #[task(priority = 3, shared = [mseq_ctx, midi_controller])]
     async fn slave_start(mut cx: slave_start::Context) {
-        cx.shared.mseq_ctx.lock(|ctx| ctx.start());
+        (&mut cx.shared.mseq_ctx, &mut cx.shared.midi_controller).lock(|ctx, controller| {
+            ctx.start();
+            // The master stops clocking us across transport changes, so flush now rather
+            // than waiting for a `process_pre_tick` that may never come.
+            ctx.flush_sys_instructions(controller);
+        });
     }
 
     /// Pauses the sequencer — spawned by `midi_int` on receipt of a MIDI Stop (0xFC).
     /// Only active in slave mode.
-    #[task(priority = 3, shared = [mseq_ctx])]
+    #[task(priority = 3, shared = [mseq_ctx, midi_controller])]
     async fn slave_stop(mut cx: slave_stop::Context) {
-        cx.shared.mseq_ctx.lock(|ctx| ctx.pause());
+        (&mut cx.shared.mseq_ctx, &mut cx.shared.midi_controller).lock(|ctx, controller| {
+            ctx.pause();
+            // Without this the queued StopAllNotes/Stop would never be sent (the master
+            // stops sending clock after Stop) and notes would hang on.
+            ctx.flush_sys_instructions(controller);
+        });
     }
 
     /// Resumes the sequencer — spawned by `midi_int` on receipt of a MIDI Continue (0xFB).
     /// Only active in slave mode.
-    #[task(priority = 3, shared = [mseq_ctx])]
+    #[task(priority = 3, shared = [mseq_ctx, midi_controller])]
     async fn slave_continue(mut cx: slave_continue::Context) {
-        cx.shared.mseq_ctx.lock(|ctx| ctx.resume());
+        (&mut cx.shared.mseq_ctx, &mut cx.shared.midi_controller).lock(|ctx, controller| {
+            ctx.resume();
+            ctx.flush_sys_instructions(controller);
+        });
     }
 
     /// USART1 RX interrupt — highest priority task (priority 4).
@@ -481,7 +494,7 @@ mod app {
             input_queue.lock(|input_queue| inputs = core::mem::take(input_queue));
             (&mut *ctx, &mut *conductor, &mut *controller).lock(
                 |mseq_ctx, conductor, controller| {
-                    mseq_ctx.handle_input(conductor, controller, &mut inputs)
+                    mseq_ctx.handle_input(0, conductor, controller, inputs)
                 },
             );
         }
