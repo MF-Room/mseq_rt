@@ -7,10 +7,9 @@
 //!
 //! | Task | Priority | Kind | Description |
 //! |---|---|---|---|
-//! | `midi_int` | 4 | hardware (USART1) | Receives bytes, assembles MIDI messages, dispatches transport commands or queues note/CC input |
+//! | `midi_int` | 4 | hardware (USART1) | Receives bytes and assembles MIDI messages; also feeds the TX queue to the wire |
 //! | `master_clock` | 3 | hardware (RTC_WKUP) | Drives sequencer ticks from the RTC in master mode |
 //! | `slave_transport` | 3 | async | Drains the transport queue in arrival order: applies Start/Stop/Continue, ticks on Clock, derives BPM (slave mode) |
-//! | `midi_dma_tx` | 3 | hardware (DMA2_STREAM7) | Drains the TX software queue and sends bytes to USART1 via DMA |
 //! | `handle_input` | 2 | async | Woken by signal, drains the MIDI input queue and forwards messages to the sequencer |
 //! | `update_display` | 1 | async | Refreshes the LCD once per beat |
 //! | `idle` | 0 | hardware | Busy-loop keeping the debug interface alive |
@@ -53,20 +52,17 @@
 //!               └─► midi_controller.send_*(...)
 //!                     └─► MidiOut::send_bytes()
 //!                           ├─► channel.try_send(byte)  ×N   [64-byte software queue]
-//!                           └─► NVIC::pend(DMA2_STREAM7)     [wake DMA task]
-//!                                 └─► midi_dma_tx (DMA2_STREAM7 IRQ, priority 3)
-//!                                       ├─ [handle previous transfer completion if any]
-//!                                       ├─ dequeue up to 8 bytes → MIDI_TX_BUF
-//!                                       └─ Transfer::init_memory_to_peripheral()
-//!                                             └─► DMA2 Stream7 Ch4 → USART1 DR
-//!                                                   └─► [on TC IRQ] midi_dma_tx fires again
-//!                                                         └─► [send next batch if pending]
+//!                           └─► NVIC::pend(USART1)           [wake the handler]
+//!                                 └─► midi_int (USART1 IRQ, priority 4)
+//!                                       └─ [TXE set] dequeue one byte → USART1 DR
+//!                                             └─► [on TXE IRQ] midi_int fires again
+//!                                                   └─► [queue empty] unlisten TXE
 //! ```
 //!
-//! `MidiOut::send_bytes` returns immediately — bytes are queued and transmitted in the
-//! background by DMA without stalling the clock task. The DMA fires at most one 8-byte
-//! transfer at a time; if more bytes are queued they are sent in subsequent transfers
-//! triggered by the transfer-complete interrupt.
+//! `MidiOut::send_bytes` returns immediately — bytes are queued and shifted out one per
+//! TXE interrupt without stalling the clock task. At 31250 baud a byte takes 320 µs, so
+//! even a saturated wire is ~3125 interrupts per second; DMA would batch those away for a
+//! fraction of a percent of the core, which is why the TX path is plain interrupts.
 
 #![no_main]
 #![no_std]
@@ -81,9 +77,6 @@ mod rtt_logger;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use panic_rtt_target as _;
-
-// Static buffer for DMA TX — only accessed from the DMA2_STREAM7 task and the DMA controller.
-static mut MIDI_TX_BUF: [u8; 8] = [0u8; 8];
 
 /// Set once the conductor has called `Context::quit` and the closing MIDI messages have
 /// been queued. `idle` halts the firmware as soon as those bytes have gone out.
@@ -109,32 +102,17 @@ mod app {
         signal::{SignalReader, SignalWriter},
     };
     use stm32f4xx_hal::{
-        dma::{
-            DmaFlag, MemoryToPeripheral, StreamX, StreamsTuple, Transfer,
-            config::DmaConfig as StreamDmaConfig, traits::DmaFlagExt,
-        },
         pac::USART1,
         prelude::*,
         rcc,
         rtc::Rtc,
-        serial::{
-            Config, Rx, Serial, Tx,
-            config::{DmaConfig, StopBits::STOP1},
-        },
+        serial::{Config, Rx, Serial, Tx, config::StopBits::STOP1},
     };
-
-    type MidiTxTransfer = Transfer<
-        StreamX<stm32f4xx_hal::pac::DMA2, 7>,
-        4,
-        Tx<USART1>,
-        MemoryToPeripheral,
-        &'static [u8],
-    >;
 
     use crate::midi_connection::{MidiOut, TX_IDLE};
     use crate::midi_input::MidiInputHandler;
     use crate::rtt_logger;
-    use crate::{EXIT_REQUESTED, MIDI_TX_BUF, Ordering, exit};
+    use crate::{EXIT_REQUESTED, Ordering, exit};
     use crate::{
         heap,
         rtt_logger::{LOG_LEVEL, RttLogger},
@@ -169,15 +147,9 @@ mod app {
         sys_signal_writer: SignalWriter<'static, ()>,
         display: Option<driver::Lcd>,
         is_master: bool,
-        /// USART1 TX handle. `Some` when idle, `None` while a DMA transfer owns it.
-        midi_tx: Option<Tx<USART1>>,
-        /// DMA2 Stream 7 engine. `Some` when idle, `None` while a DMA transfer owns it.
-        midi_tx_stream: Option<StreamX<stm32f4xx_hal::pac::DMA2, 7>>,
-        /// Active DMA transfer. `Some` while bytes are being sent, `None` when idle.
-        /// Owns `midi_tx` and `midi_tx_stream` for the duration of the transfer.
-        midi_tx_transfer: Option<MidiTxTransfer>,
+        /// USART1 TX handle, fed one byte per TXE interrupt by `midi_int`.
+        midi_tx: Tx<USART1>,
         /// Consumer end of the 64-byte software queue filled by `MidiOut::send_bytes`.
-        /// Drained by `midi_dma_tx` to load the next DMA batch.
         midi_tx_receiver: Receiver<'static, u8, 64>,
     }
 
@@ -212,17 +184,15 @@ mod app {
                 .baudrate(31250.bps())
                 .wordlength_8()
                 .parity_none()
-                .stopbits(STOP1)
-                .dma(DmaConfig::Tx),
+                .stopbits(STOP1),
             &mut rcc,
         )
         .expect("Failed to initialize serial");
-        let (tx, mut rx) = serial.split();
+        let (midi_tx, mut rx) = serial.split();
         rx.listen();
 
-        // DMA2 for USART1 TX (Stream 7, Channel 4)
-        let dma2 = StreamsTuple::new(cx.device.DMA2, &mut rcc);
-        let midi_tx_stream = dma2.7;
+        // TX side: `send_bytes` fills this queue, `midi_int` drains it a byte at a time.
+        // TXE stays unlistened until there is something to send.
         let (midi_tx_sender, midi_tx_receiver) = make_channel!(u8, 64);
 
         // lcd screen
@@ -300,9 +270,7 @@ mod app {
                 sys_signal_writer,
                 display,
                 is_master,
-                midi_tx: Some(tx),
-                midi_tx_stream: Some(midi_tx_stream),
-                midi_tx_transfer: None,
+                midi_tx,
                 midi_tx_receiver,
             },
         )
@@ -312,9 +280,10 @@ mod app {
     /// so that RTT logging continues to work (WFI would halt the debug interface).
     ///
     /// Also where the firmware stops after `Context::quit`. Halting at the lowest priority
-    /// lets the all-notes-off and Stop queued by `MidiController::finish` drain through
-    /// the TX DMA first, which is what the desktop's final `clock.tick` after `finish` is
-    /// for.
+    /// lets the all-notes-off and Stop queued by `MidiController::finish` reach the wire
+    /// first, which is what the desktop's final `clock.tick` after `finish` is for. The
+    /// one or two bytes still inside USART1 when the queue empties shift out on their
+    /// own — `exit` only parks the core, it does not stop the peripheral.
     #[idle]
     fn idle(_: idle::Context) -> ! {
         loop {
@@ -555,19 +524,51 @@ mod app {
         }
     }
 
-    /// USART1 RX interrupt — highest priority task (priority 4).
+    /// USART1 interrupt — highest priority task (priority 4).
     ///
-    /// Fires on every received byte. Passes the byte to `MidiInputHandler`, which
-    /// accumulates bytes into complete MIDI messages. Once a message is assembled it is
-    /// queued and its consumer woken:
+    /// Handles both directions of USART1.
+    ///
+    /// On RX it passes each received byte to `MidiInputHandler`, which accumulates bytes
+    /// into complete MIDI messages. Once a message is assembled it is queued and its
+    /// consumer woken:
     /// - Transport (Clock, Start, Stop, Continue) goes to `sys_queue`, drained by
     ///   `slave_transport`. In master mode we generate our own clock and transport, so
     ///   incoming ones are dropped with a warning — the desktop platform layer likewise
     ///   discards transport arriving on an input that is not the clock source.
     /// - Everything else (NoteOn, NoteOff, CC, PC) goes to `input_queue` for
     ///   `handle_input`.
-    #[task(binds = USART1, priority = 4, local=[rx, midi_input_handler, input_signal_writer, sys_signal_writer, is_master], shared = [input_queue, sys_queue])]
+    ///
+    /// On TX it hands USART1 the next byte from the queue `MidiOut::send_bytes` fills,
+    /// one per TXE interrupt, and unlistens TXE when the queue runs dry so the handler
+    /// stops firing. All of `CR1` is written from here and nowhere else: `listen` and
+    /// `unlisten` are a read-modify-write, and `send_bytes` runs at a lower priority, so
+    /// it only queues and pends this handler.
+    #[task(binds = USART1, priority = 4, local=[rx, midi_tx, midi_tx_receiver, midi_input_handler, input_signal_writer, sys_signal_writer, is_master], shared = [input_queue, sys_queue])]
     fn midi_int(mut cx: midi_int::Context) {
+        // TX first: it is a fixed handful of instructions, and getting the next byte into
+        // the shift register promptly is what keeps the outgoing clock steady.
+        if cx.local.midi_tx.is_tx_empty() {
+            match cx.local.midi_tx_receiver.try_recv() {
+                Ok(byte) => {
+                    // Infallible here: the only error `write` can return is `WouldBlock`,
+                    // which means TXE is clear, and we have just checked that it is set.
+                    let _ = cx.local.midi_tx.write(byte);
+                    cx.local.midi_tx.listen();
+                }
+                Err(_) => {
+                    // Nothing left to send. The byte just written is still shifting out,
+                    // but it leaves on its own from here.
+                    cx.local.midi_tx.unlisten();
+                    TX_IDLE.store(true, Ordering::Release);
+                }
+            }
+        }
+
+        // `send_bytes` pends this handler, so a byte has not necessarily arrived.
+        if !cx.local.rx.is_rx_not_empty() {
+            return;
+        }
+
         let byte = match cx.local.rx.read() {
             Ok(b) => b,
             Err(_) => {
@@ -643,79 +644,6 @@ mod app {
             cx.shared
                 .display_text
                 .lock(|display_text| display.update(display_text))
-        }
-    }
-
-    /// DMA2 Stream7 ISR — handles USART1 TX DMA transfers.
-    ///
-    /// Fires when a transfer completes or when pended by MidiOut::send_bytes.
-    /// Drains the MIDI TX channel and starts a new DMA transfer if bytes are waiting.
-    #[task(
-        binds = DMA2_STREAM7,
-        priority = 3,
-        local = [midi_tx, midi_tx_stream, midi_tx_transfer, midi_tx_receiver]
-    )]
-    fn midi_dma_tx(cx: midi_dma_tx::Context) {
-        // If a transfer was in progress, handle its completion.
-        if let Some(mut transfer) = cx.local.midi_tx_transfer.take() {
-            let flags = transfer.flags();
-            if flags.is_transfer_error() {
-                transfer.clear_flags(DmaFlag::TransferError);
-                error!("DMA TX error");
-                let (stream, tx, _buf, _) = transfer.release();
-                *cx.local.midi_tx = Some(tx);
-                *cx.local.midi_tx_stream = Some(stream);
-                return;
-            }
-            if !flags.is_transfer_complete() {
-                // Spurious pend while DMA is still running — put the transfer back.
-                *cx.local.midi_tx_transfer = Some(transfer);
-                return;
-            }
-            transfer.clear_flags(DmaFlag::TransferComplete);
-            let (stream, tx, _buf, _) = transfer.release();
-            *cx.local.midi_tx = Some(tx);
-            *cx.local.midi_tx_stream = Some(stream);
-        }
-
-        // Dequeue up to 8 bytes and start a new DMA transfer.
-        let mut tmp = [0u8; 8];
-        let mut len = 0;
-        while len < 8 {
-            match cx.local.midi_tx_receiver.try_recv() {
-                Ok(b) => tmp[len] = b,
-                Err(_) => break,
-            }
-            len += 1;
-        }
-
-        if len == 0 {
-            // Nothing queued and no transfer in flight (a live one returns above), so
-            // everything handed to `send_bytes` has now gone out.
-            TX_IDLE.store(true, Ordering::Release);
-            return;
-        }
-
-        if let (Some(stream), Some(tx)) = (cx.local.midi_tx_stream.take(), cx.local.midi_tx.take())
-        {
-            let buf: &'static [u8] = unsafe {
-                let dst = core::ptr::addr_of_mut!(MIDI_TX_BUF);
-                core::ptr::copy_nonoverlapping(tmp.as_ptr(), dst as *mut u8, len);
-                core::slice::from_raw_parts(dst as *const u8, len)
-            };
-            let transfer = Transfer::init_memory_to_peripheral(
-                stream,
-                tx,
-                buf,
-                None,
-                StreamDmaConfig::default()
-                    .memory_increment(true)
-                    .transfer_complete_interrupt(true),
-            );
-            *cx.local.midi_tx_transfer = Some(transfer);
-            cx.local.midi_tx_transfer.as_mut().unwrap().start(|_| {});
-        } else {
-            error!("DMA TX: stream or TX handle unavailable");
         }
     }
 }

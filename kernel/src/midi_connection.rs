@@ -7,11 +7,11 @@ use rtic_sync::channel::Sender;
 use stm32f4xx_hal::pac;
 use thiserror::Error;
 
-/// `false` while bytes are queued for, or being sent by, the TX DMA.
+/// `false` while bytes are queued for, or being shifted out by, USART1.
 ///
-/// Set by `send_bytes` as soon as anything is queued and cleared by `midi_dma_tx` once it
-/// finds the queue empty, so `idle` can tell when the final `MidiController::finish`
-/// messages have actually reached the wire before halting.
+/// Cleared by `send_bytes` once bytes are queued and set by `midi_int` when it finds the
+/// queue empty, so `idle` can tell when the final `MidiController::finish` messages have
+/// reached the wire before halting.
 pub static TX_IDLE: AtomicBool = AtomicBool::new(true);
 
 #[derive(Error, Debug)]
@@ -29,12 +29,21 @@ impl MidiOut {
         Self { sender }
     }
 
+    /// Queues `bytes` and pends USART1 so the priority-4 handler starts shifting them out.
+    ///
+    /// Only the handler may touch `CR1`, so this cannot enable the TXE interrupt itself:
+    /// `listen`/`unlisten` are a read-modify-write, and this runs at priority 2 and 3.
+    ///
+    /// `TX_IDLE` is cleared after the queue is filled, not before. Clearing it first would
+    /// let a preempting handler run on the still-empty queue, set the flag back to `true`,
+    /// and leave `idle` free to halt with bytes queued. This way the flag can only ever be
+    /// wrong in the safe direction, and the next handler run corrects it.
     fn send_bytes(&mut self, bytes: &[u8]) -> Result<(), MidiError> {
-        TX_IDLE.store(false, Ordering::Release);
         for &b in bytes {
             self.sender.try_send(b).map_err(|_| MidiError::Full)?;
         }
-        NVIC::pend(pac::Interrupt::DMA2_STREAM7);
+        TX_IDLE.store(false, Ordering::Release);
+        NVIC::pend(pac::Interrupt::USART1);
         Ok(())
     }
 }
