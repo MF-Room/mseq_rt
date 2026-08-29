@@ -421,18 +421,19 @@ mod app {
     /// Number of MIDI clocks in a beat (quarter note): the interval BPM is derived from.
     const CLOCKS_PER_BEAT: u32 = 24;
 
-    /// Capacity pre-allocated for each queue drain, so the priority-4 USART1 ISR pushes
-    /// into existing capacity instead of calling the allocator. The queues stay unbounded:
-    /// past this many messages between drains the ISR grows them as before.
+    /// Number of messages each queue's heap allocation is sized to hold.
     ///
-    /// Keep this small. `MidiMessage` is 6 bytes and up to four of these buffers can be
-    /// live at once (each queue's own plus the one its consumer is draining, with
-    /// `slave_transport` able to preempt `handle_input` mid-drain), against a
-    /// `heap::HEAP_SIZE` of 1 KiB that also holds the deserialised tracks and the
-    /// per-tick `Vec<Instruction>`. At 16 that worst case is 384 bytes; a batch of more
-    /// than 16 messages between drains would need ~1041 messages/s of sustained input at
-    /// the 31250 baud MIDI line rate.
-    const QUEUE_CAPACITY: usize = 16;
+    /// `handle_input` and `slave_transport` drain by building a fresh
+    /// `InputQueue::with_capacity(QUEUE_CAPACITY)` and swapping it into the shared queue,
+    /// so the priority-4 USART1 ISR pushes into capacity that already exists rather than
+    /// calling the allocator. The queues stay unbounded: past this many messages between
+    /// drains the ISR grows the allocation as it did before.
+    ///
+    /// Each swap leaves two allocations live for its queue, and `slave_transport` can
+    /// preempt `handle_input` mid-drain, so at worst four overlap -- a small fraction of
+    /// `heap::HEAP_SIZE`. 64 is generous: filling one would mean its consumer had not run
+    /// for tens of milliseconds, which a larger capacity would not fix.
+    const QUEUE_CAPACITY: usize = 64;
 
     /// Reads the RTC as a tick count within the current minute, with the number of ticks
     /// in a second.

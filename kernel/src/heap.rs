@@ -1,7 +1,14 @@
 use core::mem::MaybeUninit;
 use embedded_alloc::LlffHeap as Heap;
 
-const HEAP_SIZE: usize = 1024;
+/// Size of the allocator arena, in bytes.
+///
+/// The STM32F413CHU6 has 320 KiB of SRAM and this firmware's statics occupy under 3 KiB,
+/// so this is sized for comfort rather than scarcity: it holds the deserialised tracks,
+/// the MIDI queue buffers and the per-tick `Vec<Instruction>` with room to spare, and
+/// still leaves the best part of 290 KiB for the stack. It lives in `.bss`, so it costs
+/// no flash.
+const HEAP_SIZE: usize = 32 * 1024;
 
 #[global_allocator]
 static HEAP: Heap = Heap::empty();
