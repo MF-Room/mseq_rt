@@ -6,8 +6,8 @@ edition = "2024"
 [dependencies]
 stm32f4xx-hal = { version = "0.23.0", features = ["stm32f413"] }
 embedded-hal-nb = "1.0.0"
-thiserror = {version = "2.0.12", default-features=false}
+thiserror = {version = "2.0.20", default-features=false}
 # LCD screen
 lcd-lcm1602-i2c = "0.3.0"
-heapless = "0.8.0"
-log = { version = "0.4.27", default-features = false }
+heapless = "0.9.3"
+log = { version = "0.4.34", default-features = false }
