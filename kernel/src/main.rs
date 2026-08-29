@@ -101,8 +101,7 @@ mod app {
     use log::{debug, error, info, trace, warn};
     use mseq_core::MidiMessage;
     use mseq_core::*;
-    use rtic::mutex_prelude::TupleExt02;
-    use rtic::mutex_prelude::TupleExt03;
+    use rtic::mutex::prelude::*;
     use rtic_monotonics::systick::prelude::*;
     use rtic_sync::{
         channel::Receiver,
@@ -132,7 +131,6 @@ mod app {
         &'static [u8],
     >;
 
-    use crate::app::shared_resources::*;
     use crate::midi_connection::{MidiOut, TX_IDLE};
     use crate::midi_input::MidiInputHandler;
     use crate::rtt_logger;
@@ -360,11 +358,14 @@ mod app {
     /// Runs post-tick (note-offs from the previous step) then pre-tick (note-ons for the
     /// current step). Every 24 ticks (one beat) it also updates the display text and
     /// spawns `update_display`.
+    ///
+    /// Generic over the `Mutex` proxies rather than naming the types RTIC generates for
+    /// them, so both tick paths pass their own `cx.shared` handles straight through.
     fn clock(
-        mut mseq_ctx: &mut mseq_ctx_that_needs_to_be_locked,
-        mut midi_controller: &mut midi_controller_that_needs_to_be_locked,
-        mut conductor: &mut conductor_that_needs_to_be_locked,
-        mut display_text: &mut display_text_that_needs_to_be_locked,
+        mseq_ctx: &mut impl Mutex<T = mseq_core::Context>,
+        midi_controller: &mut impl Mutex<T = MidiController<MidiOut>>,
+        conductor: &mut impl Mutex<T = conductor::UserConductor>,
+        display_text: &mut impl Mutex<T = driver::DisplayText>,
     ) {
         trace!("Clock");
 
@@ -376,12 +377,12 @@ mod app {
 
         // mseq logic
         // post tick
-        (&mut mseq_ctx, &mut midi_controller)
+        (&mut *mseq_ctx, &mut *midi_controller)
             .lock(|mseq_ctx, midi_controller| mseq_ctx.process_post_tick(midi_controller));
 
         let mut current_step = 0;
         // pre tick
-        (&mut mseq_ctx, &mut midi_controller, &mut conductor).lock(
+        (&mut *mseq_ctx, &mut *midi_controller, &mut *conductor).lock(
             |mseq_ctx, midi_controller, conductor| {
                 mseq_ctx.process_pre_tick(conductor, midi_controller);
                 current_step = mseq_ctx.get_step();
@@ -391,7 +392,7 @@ mod app {
         // Screen is refreshed on each beat
         if current_step % 24 == 1 {
             // Update display text
-            (&mut conductor, &mut mseq_ctx, &mut display_text).lock(
+            (&mut *conductor, &mut *mseq_ctx, &mut *display_text).lock(
                 |conductor, ctx, display_text| {
                     *display_text = conductor.display_text(ctx);
                 },
@@ -405,7 +406,7 @@ mod app {
         // `Context::quit` stops the sequencer. Both desktop loops break on `is_running`
         // and call `MidiController::finish` (all notes off, then Stop); `idle` halts once
         // those bytes have reached the wire.
-        let quitting = (&mut mseq_ctx, &mut midi_controller).lock(|mseq_ctx, midi_controller| {
+        let quitting = (&mut *mseq_ctx, &mut *midi_controller).lock(|mseq_ctx, midi_controller| {
             if mseq_ctx.is_running() {
                 return false;
             }
