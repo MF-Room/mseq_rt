@@ -12,6 +12,13 @@
 * rustup target add thumbv7em-none-eabihf
 * cargo install flip-link
 
+## Tracks
+
+The kernel knows no track type: it runs the conductor of the `user` crate, which can play any
+[mseq_core](https://crates.io/crates/mseq_core) `Track`, including its own. Tracks are meant to be
+imported through an [objshelf](https://crates.io/crates/objshelf) store in the NOR flash, which the
+kernel doesn't mount yet. Until then, the example in `user/` plays a track defined in its code.
+
 ## Usage
 
 MIDI UART:

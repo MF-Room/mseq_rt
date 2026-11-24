@@ -2,12 +2,10 @@ use alloc::vec::Vec;
 use alloc::{format, vec};
 use log::{info, trace};
 use mseq_core::*;
-use postcard::from_bytes;
 
 struct MyTrack {
     channel_id: u8,
 }
-const ACID_TRACK: &[u8] = include_bytes!("../../track_bin/acid.bin");
 
 // Implement a track for full freedom (randomization, automatization...)
 impl Track for MyTrack {
@@ -39,7 +37,6 @@ impl Track for MyTrack {
 
 pub struct UserConductor {
     track: MyTrack,
-    acid: DeteTrack,
 }
 
 impl Conductor for UserConductor {
@@ -60,11 +57,7 @@ impl Conductor for UserConductor {
         }
 
         // The conductor plays the track
-        let mut instructions = self.track.play_step(step);
-        instructions.extend(self.acid.play_step(step));
-
-        // instructions
-        instructions
+        self.track.play_step(step)
     }
 
     fn handle_input(
@@ -97,12 +90,9 @@ impl Conductor for UserConductor {
 
 impl Default for UserConductor {
     fn default() -> Self {
-        let c = Self {
-            acid: from_bytes(ACID_TRACK).unwrap(),
+        Self {
             track: MyTrack { channel_id: 1 },
-        };
-        //trace!("{:?}", c.acid);
-        c
+        }
     }
 }
 
