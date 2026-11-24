@@ -9,9 +9,9 @@
 //! |---|---|---|---|
 //! | `midi_int` | 4 | hardware (USART1) | Receives bytes and assembles MIDI messages; also feeds the TX queue to the wire |
 //! | `master_clock` | 3 | hardware (RTC_WKUP) | Drives sequencer ticks from the RTC in master mode |
-//! | `slave_transport` | 3 | async | Drains the transport queue in arrival order: applies Start/Stop/Continue, ticks on Clock, derives BPM (slave mode) |
+//! | `slave_transport` | 3 | async | Drains the transport queue in arrival order: applies Start/Stop/Continue, ticks on Clock, measures the BPM and clears it 500 ms after the last Clock (slave mode) |
 //! | `handle_input` | 2 | async | Woken by signal, drains the MIDI input queue and forwards messages to the sequencer |
-//! | `update_display` | 1 | async | Refreshes the LCD once per beat |
+//! | `update_display` | 1 | async | Refreshes the LCD once per beat, and on a slave's transport and clock changes |
 //! | `idle` | 0 | hardware | Busy-loop keeping the debug interface alive |
 //!
 //! ## MIDI Input
@@ -24,7 +24,8 @@
 //!               │     ├─► sys_queue.push_back(message)
 //!               │     └─► sys_signal.write(())            [wakes slave_transport]
 //!               │           └─► slave_transport (priority 3, async)
-//!               │                 └─► mseq_ctx.start|pause|resume() / clock()
+//!               │                 ├─► mseq_ctx.start|pause|resume() / clock()
+//!               │                 └─► conductor.context_changed()   [no tick follows]
 //!               └─ Other (NoteOn, NoteOff, CC, PC)
 //!                     ├─► input_queue.push_back(message)
 //!                     └─► input_signal.write(())          [wakes handle_input]
@@ -119,7 +120,9 @@ mod app {
     };
     use user::conductor;
 
-    //TODO: understand and add comment
+    // SysTick as a timer for async tasks, ticking at 100 Hz: `slave_transport` uses it to
+    // notice that the external clock stopped. 10 ms is plenty for that, and the MIDI clock
+    // itself runs off the RTC.
     systick_monotonic!(Mono, 100);
 
     #[shared]
@@ -163,6 +166,7 @@ mod app {
 
         // Clocks and GPIO
         let mut rcc = cx.device.RCC.freeze(rcc::Config::hse(25.MHz()).sysclk(100.MHz()));
+        Mono::start(cx.core.SYST, rcc.clocks.sysclk().raw());
         let gpioa = cx.device.GPIOA.split(&mut rcc);
         let gpiob = cx.device.GPIOB.split(&mut rcc);
 
@@ -241,6 +245,10 @@ mod app {
         // will typically have called `Context::start`.
         if !is_master {
             mseq_ctx.pause();
+            // A BPM set in init is not the master's: it is unknown until a beat is measured.
+            mseq_ctx.clear_bpm();
+            // Both override what init left in the context.
+            conductor.context_changed(&mseq_ctx);
         }
 
         // The desktop loops run `process_pre_tick` once before waiting for the first
@@ -249,6 +257,13 @@ mod app {
         // step the conductor ever saw would be 1, silently dropping whatever it plays on
         // the downbeat.
         mseq_ctx.process_pre_tick(&mut conductor, &mut midi_controller);
+
+        // Show something from power-on rather than from the first beat, which a slave only
+        // reaches once its master sends clock.
+        let display_text = conductor.display_text(&mseq_ctx);
+        if update_display::spawn().is_err() {
+            warn!("Display update skipped");
+        }
 
         trace!("Init over");
 
@@ -259,7 +274,7 @@ mod app {
                 sys_queue,
                 midi_controller,
                 mseq_ctx,
-                display_text: driver::DisplayText::default(),
+                display_text,
                 rtc,
             },
             Local {
@@ -360,16 +375,7 @@ mod app {
 
         // Screen is refreshed on each beat
         if current_step % 24 == 1 {
-            // Update display text
-            (&mut *conductor, &mut *mseq_ctx, &mut *display_text).lock(
-                |conductor, ctx, display_text| {
-                    *display_text = conductor.display_text(ctx);
-                },
-            );
-            match update_display::spawn() {
-                Ok(_) => (),
-                Err(_) => warn!("Display update skipped"),
-            }
+            show(conductor, mseq_ctx, display_text);
         }
 
         // `Context::quit` stops the sequencer. Both desktop loops break on `is_running`
@@ -385,6 +391,20 @@ mod app {
         });
         if quitting {
             EXIT_REQUESTED.store(true, Ordering::Release);
+        }
+    }
+
+    /// Asks the conductor for the LCD text and spawns `update_display` to show it.
+    fn show(
+        conductor: &mut impl Mutex<T = conductor::UserConductor>,
+        mseq_ctx: &mut impl Mutex<T = mseq_core::Context>,
+        display_text: &mut impl Mutex<T = driver::DisplayText>,
+    ) {
+        (conductor, mseq_ctx, display_text).lock(|conductor, ctx, display_text| {
+            *display_text = conductor.display_text(ctx);
+        });
+        if update_display::spawn().is_err() {
+            warn!("Display update skipped");
         }
     }
 
@@ -444,17 +464,52 @@ mod app {
     /// task that is still allocated drops the message outright.
     ///
     /// Several Clocks in one batch collapse to a single tick, as they do on the desktop.
+    ///
+    /// The tempo is the master's, measured over each beat of clock (see [`BpmMeter`]). It is
+    /// unknown until the first beat is measured, and again `CLOCK_TIMEOUT` after the last
+    /// Clock. Changes to the context that no tick follows (a transport message, the clock
+    /// stopping) are reported through `Conductor::context_changed`, and shown on the LCD.
     #[task(
         priority = 3,
         shared = [conductor, midi_controller, mseq_ctx, display_text, sys_queue, rtc],
-        local = [bpm_counter: u32 = 0, bpm_last_ticks: Option<u32> = None]
     )]
     async fn slave_transport(
         mut cx: slave_transport::Context,
         mut sys_signal_reader: SignalReader<'static, ()>,
     ) {
+        let mut meter = BpmMeter::default();
+        // When the last Clock arrived, while the external clock is running.
+        let mut last_clock: Option<<Mono as Monotonic>::Instant> = None;
         loop {
-            sys_signal_reader.wait().await;
+            match last_clock {
+                None => sys_signal_reader.wait().await,
+                Some(clock) => {
+                    let deadline = clock + CLOCK_TIMEOUT;
+                    if Mono::timeout_at(deadline, sys_signal_reader.wait())
+                        .await
+                        .is_err()
+                    {
+                        // The external clock stopped: the BPM is unknown until it runs for a
+                        // beat again.
+                        last_clock = None;
+                        meter.reset();
+                        (&mut cx.shared.mseq_ctx, &mut cx.shared.conductor).lock(
+                            |ctx, conductor| {
+                                ctx.clear_bpm();
+                                // No update runs until the clock is back, so tell the
+                                // conductor now.
+                                conductor.context_changed(ctx);
+                            },
+                        );
+                        show(
+                            &mut cx.shared.conductor,
+                            &mut cx.shared.mseq_ctx,
+                            &mut cx.shared.display_text,
+                        );
+                        continue;
+                    }
+                }
+            }
 
             // Allocate before taking the lock: locking `sys_queue` raises to the ceiling of
             // the priority-4 ISR that shares it, so allocating inside would run masked.
@@ -466,32 +521,56 @@ mod app {
             let mut applied_transport = false;
             let mut saw_clock = false;
 
-            (&mut cx.shared.mseq_ctx, &mut cx.shared.midi_controller).lock(|ctx, controller| {
-                for message in batch {
-                    match message {
-                        MidiMessage::Clock => saw_clock = true,
-                        MidiMessage::Start => {
-                            ctx.start();
-                            applied_transport = true;
+            (
+                &mut cx.shared.mseq_ctx,
+                &mut cx.shared.midi_controller,
+                &mut cx.shared.conductor,
+            )
+                .lock(|ctx, controller, conductor| {
+                    for message in batch {
+                        match message {
+                            MidiMessage::Clock => saw_clock = true,
+                            MidiMessage::Start => {
+                                ctx.start();
+                                applied_transport = true;
+                            }
+                            MidiMessage::Stop => {
+                                ctx.pause();
+                                applied_transport = true;
+                            }
+                            MidiMessage::Continue => {
+                                ctx.resume();
+                                applied_transport = true;
+                            }
+                            _ => warn!("Non-transport message in the transport queue"),
                         }
-                        MidiMessage::Stop => {
-                            ctx.pause();
-                            applied_transport = true;
-                        }
-                        MidiMessage::Continue => {
-                            ctx.resume();
-                            applied_transport = true;
-                        }
-                        _ => warn!("Non-transport message in the transport queue"),
                     }
-                }
-                if applied_transport {
-                    ctx.flush_sys_instructions(controller);
-                }
-            });
+                    if applied_transport {
+                        ctx.flush_sys_instructions(controller);
+                        // A master that stops its clock on stop sends no Clock after it, so
+                        // no update would see the transport change.
+                        conductor.context_changed(ctx);
+                    }
+                });
+            if applied_transport {
+                show(
+                    &mut cx.shared.conductor,
+                    &mut cx.shared.mseq_ctx,
+                    &mut cx.shared.display_text,
+                );
+            }
 
             if !saw_clock {
                 continue;
+            }
+            last_clock = Some(Mono::now());
+
+            // Derive the master's tempo from the wall time of one beat, off the same
+            // LSE-backed RTC that generates the clock in master mode. Set before the tick, as
+            // the desktop does, so that this tick's update sees it.
+            let (ticks, ticks_per_second) = cx.shared.rtc.lock(rtc_ticks);
+            if let Some(bpm) = meter.clock(ticks, ticks_per_second) {
+                cx.shared.mseq_ctx.lock(|ctx| ctx.set_bpm(bpm));
             }
 
             clock(
@@ -500,27 +579,53 @@ mod app {
                 &mut cx.shared.conductor,
                 &mut cx.shared.display_text,
             );
+        }
+    }
 
-            // Derive the master's tempo from the wall time of one beat, off the same
-            // LSE-backed RTC that generates the clock in master mode.
-            *cx.local.bpm_counter += 1;
-            if *cx.local.bpm_counter < CLOCKS_PER_BEAT {
-                continue;
-            }
-            *cx.local.bpm_counter = 0;
+    /// How long the external clock can go without a pulse before its tempo is unknown again:
+    /// the desktop's value.
+    const CLOCK_TIMEOUT: <Mono as Monotonic>::Duration = <Mono as Monotonic>::Duration::millis(500);
 
-            let (ticks, ticks_per_second) = cx.shared.rtc.lock(rtc_ticks);
-            if let Some(previous) = cx.local.bpm_last_ticks.replace(ticks) {
-                let wrap = 60 * ticks_per_second;
-                let elapsed_ms = ((ticks + wrap - previous) % wrap) * 1000 / ticks_per_second;
-                // Skip out-of-range readings, so a stalled or pre-Start clock keeps the
-                // last valid bpm.
-                if let Some(bpm) = 60_000u32.checked_div(elapsed_ms)
-                    && (1..=255).contains(&bpm)
-                {
-                    cx.shared.mseq_ctx.lock(|ctx| ctx.set_bpm(bpm as u8));
-                }
+    /// Measures the master's tempo over each beat of clock, as the desktop slave loop does:
+    /// the first Clock opens a beat, and the one `CLOCKS_PER_BEAT` later closes it with a
+    /// reading.
+    #[derive(Default)]
+    struct BpmMeter {
+        /// RTC ticks (see [`rtc_ticks`]) at the Clock that opened the current beat, if one
+        /// did.
+        start: Option<u32>,
+        /// Number of Clocks received since `start`.
+        clocks: u32,
+    }
+
+    impl BpmMeter {
+        /// Records a Clock received at `ticks`. Returns the BPM on the Clock that ends a beat,
+        /// if it is in range (1 to 255): an out-of-range reading leaves the BPM as it was.
+        fn clock(&mut self, ticks: u32, ticks_per_second: u32) -> Option<u8> {
+            let Some(start) = self.start else {
+                // The first Clock only opens the beat.
+                self.start = Some(ticks);
+                self.clocks = 0;
+                return None;
+            };
+            self.clocks += 1;
+            if self.clocks < CLOCKS_PER_BEAT {
+                return None;
             }
+            self.start = Some(ticks);
+            self.clocks = 0;
+            // The RTC count wraps every minute, and a beat in range is shorter than that.
+            let wrap = 60 * ticks_per_second;
+            let elapsed_ms = ((ticks + wrap - start) % wrap) * 1000 / ticks_per_second;
+            60_000u32
+                .checked_div(elapsed_ms)
+                .and_then(|bpm| u8::try_from(bpm).ok())
+                .filter(|&bpm| bpm >= 1)
+        }
+
+        /// Forgets the current beat: the next Clock opens a new one.
+        fn reset(&mut self) {
+            *self = Self::default();
         }
     }
 

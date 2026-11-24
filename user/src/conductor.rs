@@ -110,8 +110,13 @@ impl UserConductor {
     pub fn display_text(&self, context: &Context) -> driver::DisplayText {
         info!("display");
         let line0 = heapless::String::try_from(" -- Mseq -- ").unwrap();
-        let line1 =
-            heapless::String::try_from(format!("Bpm: {}", context.get_bpm()).as_str()).unwrap();
+        // In slave mode the tempo is unknown until a beat of clock is measured, and again once
+        // the clock stops.
+        let bpm = match context.get_bpm() {
+            Some(bpm) => format!("{bpm}"),
+            None => "---".into(),
+        };
+        let line1 = heapless::String::try_from(format!("Bpm: {bpm}").as_str()).unwrap();
         let line2 =
             heapless::String::try_from(format!("Step: {}", context.get_step() / 24).as_str())
                 .unwrap();
