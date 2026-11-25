@@ -1,6 +1,95 @@
-use mseq_core::{MidiMessage, MidiNote};
+//! MIDI IN: each input's USART interrupt parses the bytes it receives and queues the messages they
+//! complete.
 
-use crate::midi_connection::{CC, CLOCK, CONTINUE, NOTE_OFF, NOTE_ON, PC, PITCH_BEND, START, STOP};
+use log::warn;
+use mseq_core::{MidiMessage, MidiNote};
+use rtic_sync::channel::{Receiver, Sender, TrySendError};
+use stm32f4xx_hal::{
+    prelude::*,
+    serial::{Instance, Rx},
+};
+
+use super::{CC, CLOCK, CONTINUE, NOTE_OFF, NOTE_ON, PC, PITCH_BEND, START, STOP};
+
+/// Channel messages of both inputs, with the id of their input, for `handle_input`.
+pub const INPUT_CAPACITY: usize = 64;
+pub type InputSender = Sender<'static, (usize, MidiMessage), INPUT_CAPACITY>;
+pub type InputReceiver = Receiver<'static, (usize, MidiMessage), INPUT_CAPACITY>;
+
+/// Transport (Clock, Start, Stop, Continue) of the clock source, for `slave_transport`. One FIFO
+/// with one consumer, so it is applied in arrival order.
+pub const TRANSPORT_CAPACITY: usize = 64;
+pub type TransportSender = Sender<'static, MidiMessage, TRANSPORT_CAPACITY>;
+pub type TransportReceiver = Receiver<'static, MidiMessage, TRANSPORT_CAPACITY>;
+
+/// A MIDI input: its USART receiver, and where its messages go.
+///
+/// The queues are bounded where the desktop's are not. 64 messages is generous: filling one means
+/// its consumer has not run for tens of milliseconds.
+pub struct InPort<U: Instance> {
+    rx: Rx<U>,
+    id: usize,
+    parser: MidiParser,
+    inputs: InputSender,
+    /// `Some` on the clock source of a slave. Elsewhere transport is dropped, as the desktop drops
+    /// it from an input that is not the clock source.
+    transport: Option<TransportSender>,
+}
+
+impl<U: Instance> InPort<U> {
+    pub fn new(
+        mut rx: Rx<U>,
+        id: usize,
+        inputs: InputSender,
+        transport: Option<TransportSender>,
+    ) -> Self {
+        rx.listen();
+        Self {
+            rx,
+            id,
+            parser: MidiParser::new(),
+            inputs,
+            transport,
+        }
+    }
+
+    /// Reads the byte the USART received, if any, and queues the message it completes.
+    ///
+    /// Runs in the USART interrupt, at the highest priority: it neither allocates nor logs, but
+    /// on a fault.
+    pub fn on_interrupt(&mut self) {
+        // USART1's interrupt also fires for MIDI OUT.
+        if !self.rx.is_rx_not_empty() {
+            return;
+        }
+        let byte = match self.rx.read() {
+            Ok(byte) => byte,
+            Err(error) => {
+                warn!("MIDI IN {}: {error:?}", self.id + 1);
+                return;
+            }
+        };
+        let Some(message) = self.parser.parse(byte) else {
+            return;
+        };
+        let full = if message.is_transport() {
+            self.transport
+                .as_mut()
+                .is_some_and(|transport| is_full(transport.try_send(message)))
+        } else {
+            is_full(self.inputs.try_send((self.id, message)))
+        };
+        if full {
+            warn!("MIDI IN {}: queue full, {message:?} dropped", self.id + 1);
+        }
+    }
+}
+
+/// Whether a message was dropped for lack of room. A consumer can also have ended, once the
+/// sequencer finished: then nothing is missed.
+fn is_full<T>(sent: Result<(), TrySendError<T>>) -> bool {
+    matches!(sent, Err(TrySendError::Full(_)))
+}
 
 /// Incremental parser turning a USART byte stream into [`MidiMessage`]s.
 ///
@@ -16,7 +105,7 @@ use crate::midi_connection::{CC, CLOCK, CONTINUE, NOTE_OFF, NOTE_ON, PC, PITCH_B
 /// - **Running status**: a channel message may omit its status byte and reuse the
 ///   previous one, so the status is kept separately from the data bytes.
 /// - A status byte arriving mid-message is a resync point, not data.
-pub struct MidiInputHandler {
+struct MidiParser {
     /// Status byte currently in effect, retained across messages for running status.
     /// `None` until a supported channel status byte is seen.
     status: Option<u8>,
@@ -25,8 +114,8 @@ pub struct MidiInputHandler {
     size: u8,
 }
 
-impl MidiInputHandler {
-    pub fn new() -> Self {
+impl MidiParser {
+    const fn new() -> Self {
         Self {
             status: None,
             data: [0; 2],
@@ -34,7 +123,7 @@ impl MidiInputHandler {
         }
     }
 
-    pub fn process_byte(&mut self, byte: u8) -> Option<MidiMessage> {
+    fn parse(&mut self, byte: u8) -> Option<MidiMessage> {
         match byte {
             // System Real-Time: single bytes that can interleave with a message in
             // flight, so they are answered without disturbing the buffer. The ones we do
@@ -71,7 +160,7 @@ impl MidiInputHandler {
 
         // Data byte: only meaningful once a supported status byte has been seen.
         let status = self.status?;
-        self.data[self.size as usize] = byte;
+        self.data[usize::from(self.size)] = byte;
         self.size += 1;
 
         let expected = if status & 0xF0 == PC { 1 } else { 2 };
@@ -103,7 +192,7 @@ impl MidiInputHandler {
             }),
             PITCH_BEND => Some(MidiMessage::PitchBend {
                 channel,
-                value: ((self.data[1] as u16) << 7) | (self.data[0] as u16),
+                value: (u16::from(self.data[1]) << 7) | u16::from(self.data[0]),
             }),
             _ => None,
         }

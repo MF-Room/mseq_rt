@@ -1,4 +1,3 @@
 target/
-Cargo.lock
 mseq.bin
 .DS_Store

@@ -1,754 +1,404 @@
 //! # Kernel
 //!
-//! RTIC-based firmware kernel for the MIDI sequencer.
-//! Runs on STM32F413CHU6 with a 25 MHz HSE crystal and a 32.768 kHz LSE crystal for the RTC.
+//! RTIC firmware of the MSeq PCB (STM32F413CHU6, 25 MHz HSE crystal, 32.768 kHz LSE crystal). It
+//! runs the app of the `user` crate, an mseq_core `Conductor`, as mseq's desktop platform layer
+//! runs one: the same steps in the same order, in master mode (`run_master`) or in slave mode
+//! (`run_slave`).
 //!
-//! ## Task summary
+//! ## Tasks
 //!
 //! | Task | Priority | Kind | Description |
 //! |---|---|---|---|
-//! | `midi_int` | 4 | hardware (USART1) | Receives bytes and assembles MIDI messages; also feeds the TX queue to the wire |
-//! | `master_clock` | 3 | hardware (RTC_WKUP) | Drives sequencer ticks from the RTC in master mode |
-//! | `slave_transport` | 3 | async | Drains the transport queue in arrival order: applies Start/Stop/Continue, ticks on Clock, measures the BPM and clears it 500 ms after the last Clock (slave mode) |
-//! | `handle_input` | 2 | async | Woken by signal, drains the MIDI input queue and forwards messages to the sequencer |
-//! | `update_display` | 1 | async | Refreshes the LCD once per beat, and on a slave's transport and clock changes |
-//! | `idle` | 0 | hardware | Busy-loop keeping the debug interface alive |
+//! | `midi1` | 4 | USART1 | MIDI IN 1: parses the bytes into messages and queues them. MIDI OUT: hands USART1 the queued bytes |
+//! | `midi2` | 4 | USART2 | MIDI IN 2: parses the bytes into messages and queues them |
+//! | `master_clock` | 3 | RTC_WKUP | Master mode: ticks the sequencer |
+//! | `slave_transport` | 3 | async | Slave mode: applies MIDI IN 1's transport, ticks on its Clock, measures its BPM, and clears it 500 ms after its last Clock |
+//! | `handle_input` | 2 | async | Hands the conductor the channel messages of both inputs |
+//! | `flush` | 1 | DMA1_STREAM1 | Writes the store's changes to the NOR flash. A spare interrupt: no DMA is used |
+//! | `screen` | 1 | async | Redraws the screen's canvas when the app's view changes |
+//! | `shutdown` | 1 | async | Once the conductor quit: flushes the store, lets MIDI OUT drain, and halts |
+//! | `idle` | 0 | | Busy loop keeping the debug interface alive |
 //!
-//! ## MIDI Input
+//! The conductor, its context and the MIDI controller are one resource, `seq`, as the desktop
+//! keeps them behind one lock. Its ceiling is 3: the MIDI interrupts share nothing with the app,
+//! so it can never delay them.
 //!
-//! ```text
-//! USART1 RX byte
-//!   └─► midi_int (USART1 IRQ, priority 4)
-//!         └─► MidiInputHandler::process_byte()   [accumulates raw bytes into MIDI messages]
-//!               ├─ Transport (Clock/Start/Stop/Continue), slave mode only
-//!               │     ├─► sys_queue.push_back(message)
-//!               │     └─► sys_signal.write(())            [wakes slave_transport]
-//!               │           └─► slave_transport (priority 3, async)
-//!               │                 ├─► mseq_ctx.start|pause|resume() / clock()
-//!               │                 └─► conductor.context_changed()   [no tick follows]
-//!               └─ Other (NoteOn, NoteOff, CC, PC)
-//!                     ├─► input_queue.push_back(message)
-//!                     └─► input_signal.write(())          [wakes handle_input]
-//!                           └─► handle_input (priority 2, async)
-//!                                 └─► mseq_ctx.handle_input()
-//! ```
-//!
-//! `MidiInputHandler` keeps a 3-byte rolling buffer and assembles multi-byte messages
-//! before dispatching. Real-time messages (single byte, 0xF8–0xFF) bypass the buffer
-//! and are dispatched immediately.
-//!
-//! Both queues are shared deques drained in one pass by a single consumer, and both
-//! signals are overwriting (not channels) so that any number of messages arriving
-//! before the consumer wakes result in a single wake-up that drains everything at
-//! once. This mirrors the condvar-plus-unbounded-queue structure of the desktop
-//! platform layer, and in particular keeps transport in one FIFO so it can neither be
-//! reordered nor dropped.
-//!
-//! ## MIDI Output
+//! ## MIDI input
 //!
 //! ```text
-//! master_clock (RTC_WKUP IRQ, priority 3)  ─or─  slave_transport (priority 3)
-//!   └─► clock()
-//!         └─► mseq_ctx.process_post_tick / process_pre_tick
-//!               └─► midi_controller.send_*(...)
-//!                     └─► MidiOut::send_bytes()
-//!                           ├─► channel.try_send(byte)  ×N   [64-byte software queue]
-//!                           └─► NVIC::pend(USART1)           [wake the handler]
-//!                                 └─► midi_int (USART1 IRQ, priority 4)
-//!                                       └─ [TXE set] dequeue one byte → USART1 DR
-//!                                             └─► [on TXE IRQ] midi_int fires again
-//!                                                   └─► [queue empty] unlisten TXE
+//! USART1 / USART2 RX byte
+//!   └─► midi1 / midi2 (priority 4): InPort::on_interrupt
+//!         ├─ Transport (Clock, Start, Stop, Continue) of MIDI IN 1, in slave mode
+//!         │     └─► transport channel ─► slave_transport (priority 3)
+//!         │           └─► seq.transport(): start/pause/resume, then a tick on Clock
+//!         ├─ Other transport: dropped, as the desktop drops it from inputs that are not the
+//!         │  clock source
+//!         └─ Channel messages (note, CC, PC, pitch bend)
+//!               └─► input channel, with the input's id ─► handle_input (priority 2)
+//!                     └─► seq.handle_input()
 //! ```
 //!
-//! `MidiOut::send_bytes` returns immediately — bytes are queued and shifted out one per
-//! TXE interrupt without stalling the clock task. At 31250 baud a byte takes 320 µs, so
-//! even a saturated wire is ~3125 interrupts per second; DMA would batch those away for a
-//! fraction of a percent of the core, which is why the TX path is plain interrupts.
+//! Each consumer takes whatever is queued when it wakes up in one batch, as the desktop takes a
+//! whole queue: several Clocks in a batch make one tick.
+//!
+//! ## MIDI output
+//!
+//! ```text
+//! master_clock (RTC wakeup)  ─or─  slave_transport (MIDI IN 1's Clock)
+//!   └─► seq.tick(): post-tick, then pre-tick
+//!         └─► MidiController ─► MidiOut: whole messages into a queue, then USART1 pended
+//!               └─► midi1 (priority 4): OutPort::on_interrupt, one byte per TXE interrupt
+//! ```
 
 #![no_main]
 #![no_std]
 
 extern crate alloc;
+
+mod canvas;
 mod exit;
 mod heap;
-mod midi_connection;
-mod midi_input;
+mod midi;
+mod rtc_clock;
 mod rtt_logger;
-
-use core::sync::atomic::{AtomicBool, Ordering};
+mod sequencer;
+mod shelf;
 
 use panic_rtt_target as _;
 
-/// Set once the conductor has called `Context::quit` and the closing MIDI messages have
-/// been queued. `idle` halts the firmware as soon as those bytes have gone out.
-static EXIT_REQUESTED: AtomicBool = AtomicBool::new(false);
+/// The app of the `user` crate, on the board's store.
+pub type App = user::App<shelf::Backend>;
 
 #[rtic::app(
     device = stm32f4xx_hal::pac,
-    // TODO: Replace the `FreeInterrupt1, ...` with free interrupt vectors if software tasks are used
-    // You can usually find the names of the interrupt vectors in the some_hal::pac::interrupt enum.
-    dispatchers = [ADC, DMA1_STREAM0, DMA2_STREAM5],
     peripherals = true,
+    dispatchers = [ADC, DMA1_STREAM0, DMA2_STREAM5],
 )]
-
 mod app {
-    use log::{debug, error, info, trace, warn};
-    use mseq_core::MidiMessage;
-    use mseq_core::*;
-    use rtic::mutex::prelude::*;
+    use embedded_graphics_core::{draw_target::DrawTarget, pixelcolor::BinaryColor};
+    use log::info;
+    use mseq_core::{InputQueue, MidiMessage};
+    use rand_core::RngCore;
     use rtic_monotonics::systick::prelude::*;
-    use rtic_sync::{
-        channel::Receiver,
-        make_channel, make_signal,
-        signal::{SignalReader, SignalWriter},
-    };
+    use rtic_sync::make_channel;
     use stm32f4xx_hal::{
-        pac::USART1,
+        dwt::DwtExt,
+        gpio::PA1,
+        pac::{self, USART1, USART2},
         prelude::*,
         rcc,
         rtc::Rtc,
-        serial::{Config, Rx, Serial, Tx, config::StopBits::STOP1},
+        serial::{Rx, Serial},
     };
 
-    use crate::midi_connection::{MidiOut, TX_IDLE};
-    use crate::midi_input::MidiInputHandler;
-    use crate::rtt_logger;
-    use crate::{EXIT_REQUESTED, Ordering, exit};
-    use crate::{
-        heap,
-        rtt_logger::{LOG_LEVEL, RttLogger},
+    use crate::canvas::Canvas;
+    use crate::midi::input::{
+        INPUT_CAPACITY, InPort, InputReceiver, TRANSPORT_CAPACITY, TransportReceiver,
     };
-    use user::conductor;
+    use crate::midi::output::{self, MidiOut, OutPort, OutQueue};
+    use crate::midi::{self, MIDI_IN_1, MIDI_IN_2};
+    use crate::rtc_clock::{self, MasterClock, Timestamp};
+    use crate::rtt_logger::{LOG_LEVEL, RttLogger};
+    use crate::sequencer::{Mode, Sequencer, Step};
+    use crate::{App, exit, heap, shelf};
 
-    // SysTick as a timer for async tasks, ticking at 100 Hz: `slave_transport` uses it to
-    // notice that the external clock stopped. 10 ms is plenty for that, and the MIDI clock
-    // itself runs off the RTC.
+    // SysTick at 100 Hz, for the timeout of `slave_transport` and the screen's refresh, which
+    // 10 ms suit. The sequencer's clock runs off the RTC.
     systick_monotonic!(Mono, 100);
+
+    /// The interrupt that the `flush` task binds.
+    const FLUSH_INTERRUPT: pac::Interrupt = pac::Interrupt::DMA1_STREAM1;
+
+    /// How long the clock source can go without a Clock before its tempo is unknown again: the
+    /// desktop's value.
+    const CLOCK_TIMEOUT: <Mono as Timebase>::Duration =
+        <Mono as Timebase>::Duration::from_millis(500);
+
+    /// How often the screen task checks the view for a change.
+    const SCREEN_PERIOD: <Mono as Timebase>::Duration =
+        <Mono as Timebase>::Duration::from_millis(50);
+
+    /// `MODE=master` or `MODE=slave` at build time sets the mode, for tests run without a hand on
+    /// the switch. Without it, SW3 decides.
+    const MODE_OVERRIDE: Option<Mode> = match option_env!("MODE") {
+        None => None,
+        Some(mode) => match mode.as_bytes() {
+            b"master" => Some(Mode::Master),
+            b"slave" => Some(Mode::Slave),
+            _ => panic!("MODE must be `master` or `slave`"),
+        },
+    };
 
     #[shared]
     struct Shared {
-        conductor: conductor::UserConductor,
-        /// Channel messages (note, CC, PC, pitch bend) awaiting `handle_input`.
-        input_queue: InputQueue,
-        /// Transport messages (Clock/Start/Stop/Continue) awaiting `slave_transport`.
-        /// A single FIFO, so transport is applied in arrival order and is never dropped.
-        sys_queue: InputQueue,
-        midi_controller: MidiController<MidiOut>,
-        mseq_ctx: mseq_core::Context,
-        display_text: driver::DisplayText,
-        /// Owned by `master_clock` to drive the wakeup timer, and read by
-        /// `slave_transport` as the time base for BPM. Both are priority 3.
-        rtc: Rtc,
+        seq: Sequencer<App>,
     }
 
     #[local]
     struct Local {
-        rx: Rx<USART1>,
-        clock_period: u32,
-        midi_input_handler: MidiInputHandler,
-        input_signal_writer: SignalWriter<'static, ()>,
-        sys_signal_writer: SignalWriter<'static, ()>,
-        display: Option<driver::Lcd>,
-        is_master: bool,
-        /// USART1 TX handle, fed one byte per TXE interrupt by `midi_int`.
-        midi_tx: Tx<USART1>,
-        /// Consumer end of the 64-byte software queue filled by `MidiOut::send_bytes`.
-        midi_tx_receiver: Receiver<'static, u8, 64>,
+        in1: InPort<USART1>,
+        in2: InPort<USART2>,
+        out: OutPort,
+        /// `Some` in master mode.
+        master: Option<MasterClock>,
     }
 
-    #[init(local = [logger: RttLogger = RttLogger::new(LOG_LEVEL)])]
-    fn init(mut cx: init::Context) -> (Shared, Local) {
-        rtt_logger::RttLogger::init(cx.local.logger);
-        trace!("Init");
+    #[init(local = [
+        logger: RttLogger = RttLogger::new(LOG_LEVEL),
+        out_queue: OutQueue = OutQueue::new(),
+    ])]
+    fn init(cx: init::Context) -> (Shared, Local) {
+        RttLogger::init(cx.local.logger);
+        heap::init();
 
-        // Initilialize allocator
-        heap::allocator_init();
-
-        // Clocks and GPIO
-        let mut rcc = cx.device.RCC.freeze(rcc::Config::hse(25.MHz()).sysclk(100.MHz()));
+        let mut dp = cx.device;
+        // With the 48 MHz the RNG needs, 96 MHz is what the PLL makes of the HSE.
+        let mut rcc = dp.RCC.freeze(
+            rcc::Config::hse(25.MHz())
+                .sysclk(96.MHz())
+                .require_pll48clk(),
+        );
         Mono::start(cx.core.SYST, rcc.clocks.sysclk().raw());
-        let gpioa = cx.device.GPIOA.split(&mut rcc);
-        let gpiob = cx.device.GPIOB.split(&mut rcc);
+        let gpioa = dp.GPIOA.split(&mut rcc);
+        let gpiob = dp.GPIOB.split(&mut rcc);
 
-        // Serial connection
-        let rx_1 = gpiob.pb3.into_alternate();
-        let tx_1 = gpioa.pa15.into_alternate();
-        let pa1 = gpioa.pa1.into_floating_input();
-        let is_master = pa1.is_high();
-        if pa1.is_high() {
-            info!("Master mode");
-        } else {
-            info!("Slave mode");
-        }
+        let mode = MODE_OVERRIDE.unwrap_or_else(|| switch_mode(gpioa.pa1));
+        let seed = dp.RNG.constrain(&mut rcc).next_u64();
+        info!("{mode:?} mode, seed {seed:#018x}");
 
+        // MIDI
         let serial: Serial<USART1> = Serial::new(
-            cx.device.USART1,
-            (tx_1, rx_1),
-            Config::default()
-                .baudrate(31250.bps())
-                .wordlength_8()
-                .parity_none()
-                .stopbits(STOP1),
+            dp.USART1,
+            (gpioa.pa15.into_alternate(), gpiob.pb3.into_alternate()),
+            midi::serial_config(),
             &mut rcc,
         )
-        .expect("Failed to initialize serial");
-        let (midi_tx, mut rx) = serial.split();
-        rx.listen();
-
-        // TX side: `send_bytes` fills this queue, `midi_int` drains it a byte at a time.
-        // TXE stays unlistened until there is something to send.
-        let (midi_tx_sender, midi_tx_receiver) = make_channel!(u8, 64);
-
-        // lcd screen
-        let i2c = stm32f4xx_hal::i2c::I2c::new(
-            cx.device.I2C1,
-            (gpiob.pb6, gpiob.pb7),
-            stm32f4xx_hal::i2c::Mode::standard(50.kHz()),
+        .expect("USART1 for MIDI IN 1 and MIDI OUT");
+        let (tx, rx1) = serial.split();
+        let rx2: Rx<USART2> = Serial::rx(
+            dp.USART2,
+            gpioa.pa3.into_alternate(),
+            midi::serial_config(),
             &mut rcc,
+        )
+        .expect("USART2 for MIDI IN 2");
+        let (inputs, inputs_rx) = make_channel!((usize, MidiMessage), INPUT_CAPACITY);
+        let (transport, transport_rx) = make_channel!(MidiMessage, TRANSPORT_CAPACITY);
+        let (out_producer, out_consumer) = cx.local.out_queue.split();
+
+        // The store, which the app takes.
+        let mut delay = cx.core.DWT.constrain(cx.core.DCB, &rcc.clocks).delay();
+        let shelf = shelf::mount(
+            dp.SPI2,
+            shelf::Pins {
+                sck: gpiob.pb13,
+                miso: gpiob.pb14,
+                mosi: gpiob.pb15,
+                cs: gpiob.pb12,
+            },
+            &mut rcc,
+            &mut delay,
+            request_flush,
         );
-        let delay = cx.device.TIM3.delay_us(&mut rcc);
-        let display = driver::Lcd::new(i2c, delay);
-        //let display = None;
+        let app = App::new(shelf, request_flush, mode == Mode::Master, seed);
+        let seq = Sequencer::new(app, MidiOut::new(out_producer), mode);
 
-        // MidiOut
-        let midi_out = MidiOut::new(midi_tx_sender);
-
-        let mut conductor = conductor::UserConductor::default();
-        let mut midi_controller = MidiController::new(midi_out);
-        let mut mseq_ctx = mseq_core::Context::default();
-
-        // Clock
-        let mut rtc = Rtc::new(cx.device.RTC, &mut rcc, &mut cx.device.PWR);
-        let clock_period = mseq_ctx.get_period_us() as u32;
-        if is_master {
-            rtc.enable_wakeup(clock_period.micros::<1, 1_000_000>().into());
-            rtc.listen(&mut cx.device.EXTI, stm32f4xx_hal::rtc::Event::Wakeup);
-        }
-
-        // Input queues and their wake-up signals. Both consumers drain in one pass,
-        // so an overwriting signal is enough: any number of messages queued between
-        // wake-ups is handled by a single wake-up.
-        let input_queue = InputQueue::new();
-        let sys_queue = InputQueue::new();
-
-        let (input_signal_writer, input_signal_reader) = make_signal!(());
-        handle_input::spawn(input_signal_reader).unwrap();
-
-        let (sys_signal_writer, sys_signal_reader) = make_signal!(());
-        slave_transport::spawn(sys_signal_reader).unwrap();
-
-        // Conductor Init
-        mseq_ctx.init(&mut conductor, &mut midi_controller);
-
-        // A slave waits for the master's Start rather than playing from power-on, as the
-        // desktop slave loop does immediately after `init`. The conductor's own `init`
-        // will typically have called `Context::start`.
-        if !is_master {
-            mseq_ctx.pause();
-            // A BPM set in init is not the master's: it is unknown until a beat is measured.
-            mseq_ctx.clear_bpm();
-            // Both override what init left in the context.
-            conductor.context_changed(&mseq_ctx);
-        }
-
-        // The desktop loops run `process_pre_tick` once before waiting for the first
-        // tick, so the conductor's first `update` sees step 0. `clock()` runs post-tick
-        // first — which is right for every subsequent tick — so without this the first
-        // step the conductor ever saw would be 1, silently dropping whatever it plays on
-        // the downbeat.
-        mseq_ctx.process_pre_tick(&mut conductor, &mut midi_controller);
-
-        // Show something from power-on rather than from the first beat, which a slave only
-        // reaches once its master sends clock.
-        let display_text = conductor.display_text(&mseq_ctx);
-        if update_display::spawn().is_err() {
-            warn!("Display update skipped");
-        }
-
-        trace!("Init over");
+        // The clock, last: the conductor's `init` may have set the BPM.
+        let mut rtc = rtc_clock::new(dp.RTC, &mut rcc, &mut dp.PWR);
+        let (master, transport) = match mode {
+            Mode::Master => {
+                let clock = MasterClock::start(rtc, &mut dp.EXTI, seq.period_us());
+                (Some(clock), None)
+            }
+            Mode::Slave => {
+                // The wakeup timer is in the backup domain: a reset leaves it running.
+                rtc.disable_wakeup();
+                spawned(slave_transport::spawn(transport_rx, rtc));
+                (None, Some(transport))
+            }
+        };
+        spawned(handle_input::spawn(inputs_rx));
+        spawned(screen::spawn());
+        info!("Heap: {} bytes used", heap::used());
 
         (
-            Shared {
-                conductor,
-                input_queue,
-                sys_queue,
-                midi_controller,
-                mseq_ctx,
-                display_text,
-                rtc,
-            },
+            Shared { seq },
             Local {
-                rx,
-                clock_period,
-                midi_input_handler: MidiInputHandler::new(),
-                input_signal_writer,
-                sys_signal_writer,
-                display,
-                is_master,
-                midi_tx,
-                midi_tx_receiver,
+                in1: InPort::new(rx1, MIDI_IN_1, inputs.clone(), transport),
+                in2: InPort::new(rx2, MIDI_IN_2, inputs, None),
+                out: OutPort::new(tx, out_consumer),
+                master,
             },
         )
     }
 
-    /// Runs when no other task is ready. Keeps the CPU busy-looping rather than sleeping
-    /// so that RTT logging continues to work (WFI would halt the debug interface).
-    ///
-    /// Also where the firmware stops after `Context::quit`. Halting at the lowest priority
-    /// lets the all-notes-off and Stop queued by `MidiController::finish` reach the wire
-    /// first, which is what the desktop's final `clock.tick` after `finish` is for. The
-    /// one or two bytes still inside USART1 when the queue empties shift out on their
-    /// own — `exit` only parks the core, it does not stop the peripheral.
+    /// The mode SW3 selects: on MST it pulls PA1 low, on SLV high.
+    fn switch_mode(pa1: PA1) -> Mode {
+        if pa1.is_low() {
+            Mode::Master
+        } else {
+            Mode::Slave
+        }
+    }
+
+    /// Spawns from `init`, where no task is running yet.
+    fn spawned<T>(spawn: Result<(), T>) {
+        assert!(spawn.is_ok(), "task spawned twice");
+    }
+
+    /// Has the `flush` task write the store's changes: what the app and objshelf call. A pended
+    /// interrupt is not lost while a flush runs, and the requests made before it runs make one
+    /// flush.
+    pub fn request_flush() {
+        rtic::pend(FLUSH_INTERRUPT);
+    }
+
+    /// Busy-loops rather than sleeping, so that RTT keeps working: WFI would stop the debug
+    /// interface.
     #[idle]
     fn idle(_: idle::Context) -> ! {
         loop {
-            if EXIT_REQUESTED.load(Ordering::Acquire) && TX_IDLE.load(Ordering::Acquire) {
-                exit::exit();
-            }
+            cortex_m::asm::nop();
         }
     }
 
-    /// Master clock tick — fires on every RTC wakeup interrupt (priority 3).
-    ///
-    /// Only active in master mode. The RTC wakeup period is set to the current sequencer
-    /// tick period and updated whenever the tempo changes. On each tick it runs the
-    /// sequencer logic (`clock()`) then reconfigures the RTC wakeup for the next period.
-    #[task(binds = RTC_WKUP, priority = 3, local = [clock_period], shared = [conductor, midi_controller, mseq_ctx, display_text, rtc])]
+    /// Handles both directions of USART1. TX first: it is a handful of instructions, and getting
+    /// the next byte into the shift register promptly is what keeps the outgoing clock steady.
+    #[task(binds = USART1, priority = 4, local = [in1, out])]
+    fn midi1(cx: midi1::Context) {
+        cx.local.out.on_interrupt();
+        cx.local.in1.on_interrupt();
+    }
+
+    #[task(binds = USART2, priority = 4, local = [in2])]
+    fn midi2(cx: midi2::Context) {
+        cx.local.in2.on_interrupt();
+    }
+
+    /// Master mode: one tick per RTC wakeup, at the conductor's BPM.
+    #[task(binds = RTC_WKUP, priority = 3, local = [master], shared = [seq])]
     fn master_clock(mut cx: master_clock::Context) {
-        // Clear clock interrupt flag
-        cx.shared
-            .rtc
-            .lock(|rtc| rtc.clear_interrupt(stm32f4xx_hal::rtc::Event::Wakeup));
-
-        clock(
-            &mut cx.shared.mseq_ctx,
-            &mut cx.shared.midi_controller,
-            &mut cx.shared.conductor,
-            &mut cx.shared.display_text,
-        );
-
-        // If clock changed, update callback timing
-        (&mut cx.shared.mseq_ctx, &mut cx.shared.rtc).lock(|mseq_ctx, rtc| {
-            if mseq_ctx.get_period_us() as u32 != *cx.local.clock_period {
-                *cx.local.clock_period = mseq_ctx.get_period_us() as u32;
-            }
-
-            rtc.enable_wakeup(cx.local.clock_period.micros::<1, 1_000_000>().into());
-        })
-    }
-
-    /// Core sequencer logic shared by master and slave clock tasks.
-    ///
-    /// Runs post-tick (note-offs from the previous step) then pre-tick (note-ons for the
-    /// current step). Every 24 ticks (one beat) it also updates the display text and
-    /// spawns `update_display`.
-    ///
-    /// Generic over the `Mutex` proxies rather than naming the types RTIC generates for
-    /// them, so both tick paths pass their own `cx.shared` handles straight through.
-    fn clock(
-        mseq_ctx: &mut impl Mutex<T = mseq_core::Context>,
-        midi_controller: &mut impl Mutex<T = MidiController<MidiOut>>,
-        conductor: &mut impl Mutex<T = conductor::UserConductor>,
-        display_text: &mut impl Mutex<T = driver::DisplayText>,
-    ) {
-        trace!("Clock");
-
-        // The conductor has asked to stop and the closing messages are already queued;
-        // `idle` is waiting for them to drain.
-        if EXIT_REQUESTED.load(Ordering::Acquire) {
+        let Some(clock) = cx.local.master.as_mut() else {
             return;
-        }
-
-        // mseq logic
-        // post tick
-        (&mut *mseq_ctx, &mut *midi_controller)
-            .lock(|mseq_ctx, midi_controller| mseq_ctx.process_post_tick(midi_controller));
-
-        let mut current_step = 0;
-        // pre tick
-        (&mut *mseq_ctx, &mut *midi_controller, &mut *conductor).lock(
-            |mseq_ctx, midi_controller, conductor| {
-                mseq_ctx.process_pre_tick(conductor, midi_controller);
-                current_step = mseq_ctx.get_step();
-            },
-        );
-
-        // Screen is refreshed on each beat
-        if current_step % 24 == 1 {
-            show(conductor, mseq_ctx, display_text);
-        }
-
-        // `Context::quit` stops the sequencer. Both desktop loops break on `is_running`
-        // and call `MidiController::finish` (all notes off, then Stop); `idle` halts once
-        // those bytes have reached the wire.
-        let quitting = (&mut *mseq_ctx, &mut *midi_controller).lock(|mseq_ctx, midi_controller| {
-            if mseq_ctx.is_running() {
-                return false;
-            }
-            info!("Sequencer stopped by the conductor");
-            midi_controller.finish();
-            true
-        });
-        if quitting {
-            EXIT_REQUESTED.store(true, Ordering::Release);
+        };
+        let (step, period_us) = cx.shared.seq.lock(|seq| (seq.tick(), seq.period_us()));
+        if step == Step::Quit {
+            clock.stop();
+            spawned(shutdown::spawn());
+        } else {
+            clock.on_wakeup(period_us);
         }
     }
 
-    /// Asks the conductor for the LCD text and spawns `update_display` to show it.
-    fn show(
-        conductor: &mut impl Mutex<T = conductor::UserConductor>,
-        mseq_ctx: &mut impl Mutex<T = mseq_core::Context>,
-        display_text: &mut impl Mutex<T = driver::DisplayText>,
-    ) {
-        (conductor, mseq_ctx, display_text).lock(|conductor, ctx, display_text| {
-            *display_text = conductor.display_text(ctx);
-        });
-        if update_display::spawn().is_err() {
-            warn!("Display update skipped");
-        }
-    }
-
-    /// Number of MIDI clocks in a beat (quarter note): the interval BPM is derived from.
-    const CLOCKS_PER_BEAT: u32 = 24;
-
-    /// Number of messages each queue's heap allocation is sized to hold.
+    /// Slave mode: applies the transport of MIDI IN 1, in arrival order, and ticks on its Clock.
     ///
-    /// `handle_input` and `slave_transport` drain by building a fresh
-    /// `InputQueue::with_capacity(QUEUE_CAPACITY)` and swapping it into the shared queue,
-    /// so the priority-4 USART1 ISR pushes into capacity that already exists rather than
-    /// calling the allocator. The queues stay unbounded: past this many messages between
-    /// drains the ISR grows the allocation as it did before.
-    ///
-    /// Each swap leaves two allocations live for its queue, and `slave_transport` can
-    /// preempt `handle_input` mid-drain, so at worst four overlap -- a small fraction of
-    /// `heap::HEAP_SIZE`. 64 is generous: filling one would mean its consumer had not run
-    /// for tens of milliseconds, which a larger capacity would not fix.
-    const QUEUE_CAPACITY: usize = 64;
-
-    /// Reads the RTC as a tick count within the current minute, with the number of ticks
-    /// in a second.
-    ///
-    /// `RTC_SSR` counts down from `prediv_s` once per second, so pairing it with the
-    /// seconds field gives a count that rises monotonically and wraps every minute. The
-    /// register sequence mirrors `Rtc::get_datetime`: the HAL leaves `BYPSHAD` clear, so
-    /// the shadow registers must be synchronised (RSF) before reading, `RTC_DR` must be
-    /// read to release the lock that reading `RTC_SSR` takes on them, and RSF must be
-    /// cleared so the next call samples afresh.
-    fn rtc_ticks(rtc: &mut Rtc) -> (u32, u32) {
-        while rtc.regs.isr().read().rsf().bit_is_clear() {}
-        let ss = u32::from(rtc.regs.ssr().read().ss().bits());
-        let tr = rtc.regs.tr().read();
-        let _ = rtc.regs.dr().read();
-        rtc.regs.isr().modify(|_, w| w.rsf().clear_bit());
-
-        let prediv_s = u32::from(rtc.regs.prer().read().prediv_s().bits());
-        let ticks_per_second = prediv_s + 1;
-        let seconds = u32::from(tr.st().bits()) * 10 + u32::from(tr.su().bits());
-        (
-            seconds * ticks_per_second + (prediv_s - ss.min(prediv_s)),
-            ticks_per_second,
-        )
-    }
-
-    /// Slave-mode transport and clock handling (priority 3, async).
-    ///
-    /// Waits on `sys_signal`, drains `sys_queue` in a single pass and applies the batch in
-    /// arrival order, mirroring the slave run loop of the desktop platform layer.
-    /// Start/Stop/Continue are flushed immediately: the master stops clocking us across a
-    /// transport change, so waiting for the next `process_pre_tick` would strand the queued
-    /// Stop and leave notes hanging.
-    ///
-    /// One queue with one consumer is what keeps transport ordered. RTIC polls the tasks of
-    /// a dispatcher in a fixed compile-time order rather than arrival order, so a
-    /// task-per-message design can apply a Stop/Start pair backwards, and `spawn` onto a
-    /// task that is still allocated drops the message outright.
-    ///
-    /// Several Clocks in one batch collapse to a single tick, as they do on the desktop.
-    ///
-    /// The tempo is the master's, measured over each beat of clock (see [`BpmMeter`]). It is
-    /// unknown until the first beat is measured, and again `CLOCK_TIMEOUT` after the last
-    /// Clock. Changes to the context that no tick follows (a transport message, the clock
-    /// stopping) are reported through `Conductor::context_changed`, and shown on the LCD.
-    #[task(
-        priority = 3,
-        shared = [conductor, midi_controller, mseq_ctx, display_text, sys_queue, rtc],
-    )]
+    /// The tempo is the master's, measured over each beat of clock. It is unknown until the first
+    /// beat is measured, and again `CLOCK_TIMEOUT` after the last Clock.
+    #[task(priority = 3, shared = [seq])]
     async fn slave_transport(
         mut cx: slave_transport::Context,
-        mut sys_signal_reader: SignalReader<'static, ()>,
+        mut transport: TransportReceiver,
+        mut rtc: Rtc,
     ) {
-        let mut meter = BpmMeter::default();
-        // When the last Clock arrived, while the external clock is running.
-        let mut last_clock: Option<<Mono as Monotonic>::Instant> = None;
+        // When the last Clock arrived, while the clock source runs.
+        let mut last_clock = None;
         loop {
-            match last_clock {
-                None => sys_signal_reader.wait().await,
-                Some(clock) => {
-                    let deadline = clock + CLOCK_TIMEOUT;
-                    if Mono::timeout_at(deadline, sys_signal_reader.wait())
-                        .await
-                        .is_err()
-                    {
-                        // The external clock stopped: the BPM is unknown until it runs for a
-                        // beat again.
+            let first = match last_clock {
+                None => transport.recv().await,
+                Some(at) => match Mono::timeout_at(at + CLOCK_TIMEOUT, transport.recv()).await {
+                    Ok(first) => first,
+                    Err(_) => {
                         last_clock = None;
-                        meter.reset();
-                        (&mut cx.shared.mseq_ctx, &mut cx.shared.conductor).lock(
-                            |ctx, conductor| {
-                                ctx.clear_bpm();
-                                // No update runs until the clock is back, so tell the
-                                // conductor now.
-                                conductor.context_changed(ctx);
-                            },
-                        );
-                        show(
-                            &mut cx.shared.conductor,
-                            &mut cx.shared.mseq_ctx,
-                            &mut cx.shared.display_text,
-                        );
+                        cx.shared.seq.lock(Sequencer::clock_stopped);
                         continue;
                     }
-                }
-            }
-
-            // Allocate before taking the lock: locking `sys_queue` raises to the ceiling of
-            // the priority-4 ISR that shares it, so allocating inside would run masked.
-            let mut batch = InputQueue::with_capacity(QUEUE_CAPACITY);
-            cx.shared
-                .sys_queue
-                .lock(|queue| core::mem::swap(queue, &mut batch));
-
-            let mut applied_transport = false;
-            let mut saw_clock = false;
-
-            (
-                &mut cx.shared.mseq_ctx,
-                &mut cx.shared.midi_controller,
-                &mut cx.shared.conductor,
-            )
-                .lock(|ctx, controller, conductor| {
-                    for message in batch {
-                        match message {
-                            MidiMessage::Clock => saw_clock = true,
-                            MidiMessage::Start => {
-                                ctx.start();
-                                applied_transport = true;
-                            }
-                            MidiMessage::Stop => {
-                                ctx.pause();
-                                applied_transport = true;
-                            }
-                            MidiMessage::Continue => {
-                                ctx.resume();
-                                applied_transport = true;
-                            }
-                            _ => warn!("Non-transport message in the transport queue"),
-                        }
-                    }
-                    if applied_transport {
-                        ctx.flush_sys_instructions(controller);
-                        // A master that stops its clock on stop sends no Clock after it, so
-                        // no update would see the transport change.
-                        conductor.context_changed(ctx);
-                    }
-                });
-            if applied_transport {
-                show(
-                    &mut cx.shared.conductor,
-                    &mut cx.shared.mseq_ctx,
-                    &mut cx.shared.display_text,
-                );
-            }
-
-            if !saw_clock {
-                continue;
-            }
-            last_clock = Some(Mono::now());
-
-            // Derive the master's tempo from the wall time of one beat, off the same
-            // LSE-backed RTC that generates the clock in master mode. Set before the tick, as
-            // the desktop does, so that this tick's update sees it.
-            let (ticks, ticks_per_second) = cx.shared.rtc.lock(rtc_ticks);
-            if let Some(bpm) = meter.clock(ticks, ticks_per_second) {
-                cx.shared.mseq_ctx.lock(|ctx| ctx.set_bpm(bpm));
-            }
-
-            clock(
-                &mut cx.shared.mseq_ctx,
-                &mut cx.shared.midi_controller,
-                &mut cx.shared.conductor,
-                &mut cx.shared.display_text,
-            );
-        }
-    }
-
-    /// How long the external clock can go without a pulse before its tempo is unknown again:
-    /// the desktop's value.
-    const CLOCK_TIMEOUT: <Mono as Monotonic>::Duration = <Mono as Monotonic>::Duration::millis(500);
-
-    /// Measures the master's tempo over each beat of clock, as the desktop slave loop does:
-    /// the first Clock opens a beat, and the one `CLOCKS_PER_BEAT` later closes it with a
-    /// reading.
-    #[derive(Default)]
-    struct BpmMeter {
-        /// RTC ticks (see [`rtc_ticks`]) at the Clock that opened the current beat, if one
-        /// did.
-        start: Option<u32>,
-        /// Number of Clocks received since `start`.
-        clocks: u32,
-    }
-
-    impl BpmMeter {
-        /// Records a Clock received at `ticks`. Returns the BPM on the Clock that ends a beat,
-        /// if it is in range (1 to 255): an out-of-range reading leaves the BPM as it was.
-        fn clock(&mut self, ticks: u32, ticks_per_second: u32) -> Option<u8> {
-            let Some(start) = self.start else {
-                // The first Clock only opens the beat.
-                self.start = Some(ticks);
-                self.clocks = 0;
-                return None;
-            };
-            self.clocks += 1;
-            if self.clocks < CLOCKS_PER_BEAT {
-                return None;
-            }
-            self.start = Some(ticks);
-            self.clocks = 0;
-            // The RTC count wraps every minute, and a beat in range is shorter than that.
-            let wrap = 60 * ticks_per_second;
-            let elapsed_ms = ((ticks + wrap - start) % wrap) * 1000 / ticks_per_second;
-            60_000u32
-                .checked_div(elapsed_ms)
-                .and_then(|bpm| u8::try_from(bpm).ok())
-                .filter(|&bpm| bpm >= 1)
-        }
-
-        /// Forgets the current beat: the next Clock opens a new one.
-        fn reset(&mut self) {
-            *self = Self::default();
-        }
-    }
-
-    /// USART1 interrupt — highest priority task (priority 4).
-    ///
-    /// Handles both directions of USART1.
-    ///
-    /// On RX it passes each received byte to `MidiInputHandler`, which accumulates bytes
-    /// into complete MIDI messages. Once a message is assembled it is queued and its
-    /// consumer woken:
-    /// - Transport (Clock, Start, Stop, Continue) goes to `sys_queue`, drained by
-    ///   `slave_transport`. In master mode we generate our own clock and transport, so
-    ///   incoming ones are dropped with a warning — the desktop platform layer likewise
-    ///   discards transport arriving on an input that is not the clock source.
-    /// - Everything else (NoteOn, NoteOff, CC, PC) goes to `input_queue` for
-    ///   `handle_input`.
-    ///
-    /// On TX it hands USART1 the next byte from the queue `MidiOut::send_bytes` fills,
-    /// one per TXE interrupt, and unlistens TXE when the queue runs dry so the handler
-    /// stops firing. All of `CR1` is written from here and nowhere else: `listen` and
-    /// `unlisten` are a read-modify-write, and `send_bytes` runs at a lower priority, so
-    /// it only queues and pends this handler.
-    #[task(binds = USART1, priority = 4, local=[rx, midi_tx, midi_tx_receiver, midi_input_handler, input_signal_writer, sys_signal_writer, is_master], shared = [input_queue, sys_queue])]
-    fn midi_int(mut cx: midi_int::Context) {
-        // TX first: it is a fixed handful of instructions, and getting the next byte into
-        // the shift register promptly is what keeps the outgoing clock steady.
-        if cx.local.midi_tx.is_tx_empty() {
-            match cx.local.midi_tx_receiver.try_recv() {
-                Ok(byte) => {
-                    // Infallible here: the only error `write` can return is `WouldBlock`,
-                    // which means TXE is clear, and we have just checked that it is set.
-                    let _ = cx.local.midi_tx.write(byte);
-                    cx.local.midi_tx.listen();
-                }
-                Err(_) => {
-                    // Nothing left to send. The byte just written is still shifting out,
-                    // but it leaves on its own from here.
-                    cx.local.midi_tx.unlisten();
-                    TX_IDLE.store(true, Ordering::Release);
-                }
-            }
-        }
-
-        // `send_bytes` pends this handler, so a byte has not necessarily arrived.
-        if !cx.local.rx.is_rx_not_empty() {
-            return;
-        }
-
-        let byte = match cx.local.rx.read() {
-            Ok(b) => b,
-            Err(_) => {
-                error!("Serial error");
-                return;
-            }
-        };
-        debug!("{byte} received");
-
-        let Some(midi_message) = cx.local.midi_input_handler.process_byte(byte) else {
-            return;
-        };
-
-        if midi_message.is_transport() {
-            if *cx.local.is_master {
-                warn!("Received {midi_message:?} but mode is set to master");
-                return;
-            }
-            cx.shared
-                .sys_queue
-                .lock(|sys_queue| sys_queue.push_back(midi_message));
-            cx.local.sys_signal_writer.write(());
-        } else {
-            cx.shared
-                .input_queue
-                .lock(|input_queue| input_queue.push_back(midi_message));
-            cx.local.input_signal_writer.write(());
-        }
-    }
-
-    /// Processes queued MIDI input messages (priority 2, async).
-    ///
-    /// Waits on `input_signal`, then atomically drains the entire `input_queue` in one
-    /// pass and forwards all messages to `mseq_ctx.handle_input`. Using a signal rather
-    /// than a channel ensures that any number of messages queued between wake-ups are
-    /// always processed in a single invocation.
-    #[task(priority = 2, shared = [mseq_ctx, conductor, midi_controller, input_queue])]
-    async fn handle_input(
-        mut cx: handle_input::Context,
-        mut input_signal_reader: SignalReader<'static, ()>,
-    ) {
-        let ctx = &mut cx.shared.mseq_ctx;
-        let conductor = &mut cx.shared.conductor;
-        let controller = &mut cx.shared.midi_controller;
-        let input_queue = &mut cx.shared.input_queue;
-
-        loop {
-            input_signal_reader.wait().await;
-
-            // Allocate before taking the lock: locking `input_queue` raises to the
-            // ceiling of the priority-4 ISR that shares it. Swapping rather than taking
-            // leaves the ISR a queue that already has capacity, so `push_back` does not
-            // call the allocator from inside the interrupt.
-            let mut batch = InputQueue::with_capacity(QUEUE_CAPACITY);
-            input_queue.lock(|queue| core::mem::swap(queue, &mut batch));
-            (&mut *ctx, &mut *conductor, &mut *controller).lock(
-                |mseq_ctx, conductor, controller| {
-                    mseq_ctx.handle_input(0, conductor, controller, batch)
                 },
-            );
+            };
+            // MIDI IN 1 keeps its sender for good.
+            let Ok(first) = first else {
+                return;
+            };
+            let woke = Mono::now();
+            let received = Timestamp::now(&mut rtc);
+            // The batch is what is queued by now.
+            let step = cx.shared.seq.lock(|seq| {
+                let rest = core::iter::from_fn(|| transport.try_recv().ok());
+                seq.transport(core::iter::once(first).chain(rest), received)
+            });
+            match step {
+                Step::Idle => {}
+                Step::Ticked => last_clock = Some(woke),
+                Step::Quit => {
+                    spawned(shutdown::spawn());
+                    return;
+                }
+            }
         }
     }
 
-    /// Refreshes the LCD display (priority 1, async).
-    ///
-    /// Spawned by `clock()` once per beat (every 24 ticks). Reads the latest
-    /// `display_text` computed by the conductor and pushes it to the I2C LCD driver.
-    /// Runs at the lowest priority so it never delays time-critical tasks; if a spawn
-    /// is missed because a previous update is still running it is silently skipped.
-    #[task(priority = 1, local = [display], shared = [display_text])]
-    async fn update_display(mut cx: update_display::Context) {
-        if let Some(display) = cx.local.display.as_mut() {
-            cx.shared
-                .display_text
-                .lock(|display_text| display.update(display_text))
+    /// Hands the conductor the channel messages of both inputs: what each input queued by the
+    /// time this runs, in one batch, as the desktop takes an input's whole queue.
+    #[task(priority = 2, shared = [seq])]
+    async fn handle_input(mut cx: handle_input::Context, mut inputs: InputReceiver) {
+        // A message of another input, which ended the last batch.
+        let mut next = None;
+        loop {
+            let (id, first) = match next.take() {
+                Some(message) => message,
+                // Both inputs keep their senders for good.
+                None => match inputs.recv().await {
+                    Ok(message) => message,
+                    Err(_) => return,
+                },
+            };
+            let mut batch = InputQueue::from([first]);
+            while let Ok((other, message)) = inputs.try_recv() {
+                if other != id {
+                    next = Some((other, message));
+                    break;
+                }
+                batch.push_back(message);
+            }
+            cx.shared.seq.lock(|seq| seq.handle_input(id, batch));
         }
+    }
+
+    #[task(binds = DMA1_STREAM1, priority = 1, shared = [seq])]
+    fn flush(mut cx: flush::Context) {
+        shelf::flush(&mut cx.shared.seq);
+    }
+
+    /// Redraws the canvas when the app's view changes. The view is taken under the lock, and
+    /// drawn outside of it.
+    #[task(priority = 1, local = [canvas: Canvas = Canvas::new()], shared = [seq])]
+    async fn screen(mut cx: screen::Context) {
+        let mut shown = None;
+        let mut next = Mono::now();
+        loop {
+            let view = cx.shared.seq.lock(|seq| seq.app().view(seq.context()));
+            if shown.as_ref() != Some(&view) {
+                let Ok(()) = cx.local.canvas.clear(BinaryColor::Off);
+                view.draw(cx.local.canvas);
+                // No screen driver yet: the canvas holds what it will send.
+                shown = Some(view);
+            }
+            next += SCREEN_PERIOD;
+            Mono::delay_until(next).await;
+        }
+    }
+
+    /// Once the conductor quit, as the desktop returns from `run`: writes the store's changes,
+    /// which a power cut would lose, waits until MIDI OUT has sent the closing messages, then a
+    /// tick period, as the desktop does after `finish`, and halts.
+    #[task(priority = 1, shared = [seq])]
+    async fn shutdown(mut cx: shutdown::Context) {
+        shelf::flush(&mut cx.shared.seq);
+        while !output::is_idle() {
+            Mono::delay(<Mono as Timebase>::Duration::from_millis(10)).await;
+        }
+        let period_us = cx.shared.seq.lock(|seq| seq.period_us());
+        Mono::delay(<Mono as Timebase>::Duration::from_micros(period_us as u32)).await;
+        info!("Halted");
+        exit::exit();
     }
 }

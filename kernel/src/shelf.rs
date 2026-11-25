@@ -1,0 +1,116 @@
+//! The objshelf store on the NOR flash (W25Q16JV on SPI2).
+//!
+//! The kernel mounts it at boot and hands it to the app, which loads and saves its objects whenever
+//! it likes: at boot, or at runtime, from RAM as long as they are cached. The kernel writes the
+//! changes to the flash from the `flush` task, of the lowest priority, which the app and objshelf
+//! trigger with [`crate::app::request_flush`].
+
+use core::ops::Range;
+
+use embedded_hal_bus::spi::{ExclusiveDevice, NoDelay};
+use log::{error, warn};
+use objshelf::{
+    ObjShelf,
+    backend::nor::{NorBackend, NorConfig},
+};
+use rtic::Mutex;
+use stm32f4xx_hal::{
+    gpio::{Output, PB12, PB13, PB14, PB15, PinState, Speed},
+    hal::delay::DelayNs,
+    pac::SPI2,
+    prelude::*,
+    rcc::Rcc,
+    spi::{Mode, Phase, Polarity, Spi},
+};
+
+use driver::w25q16jv::W25q16jv;
+
+use crate::App;
+use crate::sequencer::Sequencer;
+
+pub type Flash = W25q16jv<ExclusiveDevice<Spi<SPI2>, PB12<Output>, NoDelay>>;
+/// The store's backend, which the app is generic over.
+pub type Backend = NorBackend<Flash>;
+pub type Shelf = ObjShelf<Backend>;
+
+/// The part of the NOR the store takes: its first 64 sectors, 256 KiB. Mounting reads all of it,
+/// in about 0.25 s.
+const REGION: Range<u32> = 0..64 * 4096;
+/// Objects in RAM take about this much: see objshelf's RAM budget.
+const CACHE_BYTES: usize = 32 * 1024;
+
+/// The pins of SPI2 and of the NOR's chip select.
+pub struct Pins {
+    pub sck: PB13,
+    pub miso: PB14,
+    pub mosi: PB15,
+    pub cs: PB12,
+}
+
+/// Mounts the store, blocking until done. `on_full` runs when the changes not flushed yet fill
+/// the cache.
+///
+/// Panics if the flash does not answer, or if the region holds something objshelf can't mount:
+/// the flash is soldered on, so either means broken hardware, or another firmware's data.
+pub fn mount(
+    spi2: SPI2,
+    pins: Pins,
+    rcc: &mut Rcc,
+    delay: &mut impl DelayNs,
+    on_full: fn(),
+) -> Shelf {
+    let sck = pins.sck.into_alternate::<5>().speed(Speed::High);
+    let miso = pins.miso.into_alternate::<5>();
+    let mosi = pins.mosi.into_alternate::<5>().speed(Speed::High);
+    let cs = pins.cs.into_push_pull_output_in_state(PinState::High);
+    let mode = Mode {
+        polarity: Polarity::IdleLow,
+        phase: Phase::CaptureOnFirstTransition,
+    };
+    // APB1 / 2, 24 MHz. The FRAM shares the bus: the pull-up on its chip select (PB10) keeps it
+    // deselected.
+    let spi = Spi::new(
+        spi2,
+        (Some(sck), Some(miso), Some(mosi)),
+        mode,
+        25.MHz(),
+        rcc,
+    );
+    let Ok(spi) = ExclusiveDevice::new_no_delay(spi, cs);
+    let flash = W25q16jv::new(spi, delay).unwrap_or_else(|e| panic!("NOR flash: {e:?}"));
+    Shelf::mount(
+        NorConfig {
+            flash,
+            range: REGION,
+        },
+        CACHE_BYTES,
+        on_full,
+    )
+    .unwrap_or_else(|e| panic!("Store: {e:?}"))
+}
+
+/// Writes the store's changes to the flash, in the caller's task: about 3 ms per small object,
+/// and up to 400 ms more when a sector must be erased.
+///
+/// objshelf takes the lock only for short steps, and writes outside of it, so the tasks sharing
+/// `seq` keep running meanwhile. An object being written reads as busy (`Ok(None)`) to the app
+/// until it is done.
+pub fn flush(seq: &mut impl Mutex<T = Sequencer<App>>) {
+    match objshelf::flush(&mut ShelfLock(seq)) {
+        Ok(Some(())) => {}
+        // Every flush runs at the same priority, so none preempts another.
+        Ok(None) => warn!("Store: flush preempted by another"),
+        Err(e) => error!("Store: {e:?}"),
+    }
+}
+
+/// The app's store, locked through the resource that holds the app.
+struct ShelfLock<'a, M>(&'a mut M);
+
+impl<M: Mutex<T = Sequencer<App>>> Mutex for ShelfLock<'_, M> {
+    type T = Shelf;
+
+    fn lock<R>(&mut self, f: impl FnOnce(&mut Shelf) -> R) -> R {
+        self.0.lock(|seq| f(seq.app_mut().shelf()))
+    }
+}

@@ -1,7 +1,5 @@
+//! Drivers for the chips of the MSeq PCB, generic over the embedded-hal traits.
+
 #![no_std]
 
-mod display_lcd_lcm2004;
-mod serial_write;
-
-pub use display_lcd_lcm2004::*;
-pub use serial_write::*;
+pub mod w25q16jv;
