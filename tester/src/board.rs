@@ -1,7 +1,7 @@
 //! The board, running its firmware through probe-rs.
 
-use std::fs::File;
-use std::path::Path;
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,21 +13,37 @@ const CHIP: &str = "STM32F413CHUx";
 /// The board, until its firmware halts.
 pub struct Board {
     probe_rs: Child,
+    log: PathBuf,
 }
 
 impl Board {
     /// Flashes `elf` and runs it, with its RTT output in `log`.
     pub fn run(elf: &Path, log: &Path) -> Result<Self> {
-        let log = File::create(log).with_context(|| format!("{}", log.display()))?;
+        let file = File::create(log).with_context(|| format!("{}", log.display()))?;
         let probe_rs = Command::new("probe-rs")
             .args(["run", "--chip", CHIP])
             .arg(elf)
             .stdin(Stdio::null())
-            .stdout(log.try_clone()?)
-            .stderr(log)
+            .stdout(file.try_clone()?)
+            .stderr(file)
             .spawn()
             .context("probe-rs")?;
-        Ok(Self { probe_rs })
+        Ok(Self {
+            probe_rs,
+            log: log.to_owned(),
+        })
+    }
+
+    /// Waits until the firmware logs `text`, for at most `timeout`.
+    pub fn wait_log(&self, text: &str, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if fs::read_to_string(&self.log).is_ok_and(|log| log.contains(text)) {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        false
     }
 
     /// Waits until the firmware halts, for at most `timeout`: probe-rs exits on the breakpoint

@@ -8,6 +8,6 @@ description = "The app the kernel runs: a demo of what it calls, to replace with
 [dependencies]
 log = { version = "0.4.35", default-features = false }
 # `get-size`: objshelf stores the track.
-mseq_core = { version = "2.1.0", features = ["get-size"] }
+mseq_core = { version = "2.2.0", features = ["get-size"] }
 objshelf = "0.1.0"
 embedded-graphics = "0.8.2"

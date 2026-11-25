@@ -58,6 +58,11 @@ impl Capture {
         self.events.lock().unwrap().clone()
     }
 
+    /// Forgets the messages received so far.
+    pub fn clear(&self) {
+        self.events.lock().unwrap().clear();
+    }
+
     /// Writes the messages to `path`, one a line, with their time from the first in ms.
     pub fn save(&self, path: &Path) -> Result<()> {
         let events = self.events();

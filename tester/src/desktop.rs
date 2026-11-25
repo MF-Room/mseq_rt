@@ -2,11 +2,12 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, anyhow, bail};
-use mseq::{Ignore, MidiInParam};
+use anyhow::{Context as _, Result, anyhow, bail};
+use mseq::{Conductor, Context, Ignore, Instruction, MidiInParam, MidiMessage};
 use objshelf::ObjShelf;
 use objshelf::backend::fs::{FsBackend, FsConfig};
 
@@ -20,7 +21,8 @@ pub struct Desktop {
 
 impl Desktop {
     /// Runs the app on a new store, sending to the port named `out` and reading the port named
-    /// `input`, as its clock source if `slave`.
+    /// `input`, as its clock source if `slave`. Returns once mseq has initialized the app: its
+    /// ports are open by then, so that nothing sent to it after is lost.
     pub fn start(out: &str, input: &str, slave: bool) -> Result<Self> {
         let out = midi::output_index(out)?;
         let input = midi::input_index(input)?;
@@ -34,7 +36,11 @@ impl Desktop {
         let shelf = ObjShelf::<FsBackend>::mount(config, 64 * 1024, || {})
             .map_err(|e| anyhow!("Desktop store: {e:?}"))?;
         // The store is thrown away: its changes need no flush.
-        let app = user::App::new(shelf, || {}, !slave, 0);
+        let (ready, initialized) = mpsc::channel();
+        let app = Initialized {
+            app: user::App::new(shelf, || {}, !slave, 0),
+            ready: Some(ready),
+        };
         let input = MidiInParam {
             ignore: Ignore::None,
             port: Some(input),
@@ -44,6 +50,9 @@ impl Desktop {
         let thread = thread::spawn(move || {
             mseq::run(app, Some(out), vec![input]).map_err(|e| anyhow!("Desktop mseq: {e}"))
         });
+        initialized
+            .recv_timeout(Duration::from_secs(2))
+            .context("Desktop mseq did not start")?;
         Ok(Self { thread, store })
     }
 
@@ -62,5 +71,38 @@ impl Desktop {
             .map_err(|_| anyhow!("Desktop mseq panicked"))?;
         let _ = fs::remove_dir_all(&self.store);
         result
+    }
+}
+
+/// The app, telling the tester when mseq initializes it.
+struct Initialized<C> {
+    app: C,
+    ready: Option<Sender<()>>,
+}
+
+impl<C: Conductor> Conductor for Initialized<C> {
+    fn init(&mut self, context: &mut Context) -> Vec<Instruction> {
+        let instructions = self.app.init(context);
+        if let Some(ready) = self.ready.take() {
+            let _ = ready.send(());
+        }
+        instructions
+    }
+
+    fn update(&mut self, context: &mut Context) -> Vec<Instruction> {
+        self.app.update(context)
+    }
+
+    fn handle_input(
+        &mut self,
+        input_id: usize,
+        input: MidiMessage,
+        context: &Context,
+    ) -> Vec<Instruction> {
+        self.app.handle_input(input_id, input, context)
+    }
+
+    fn context_changed(&mut self, context: &Context) {
+        self.app.context_changed(context)
     }
 }

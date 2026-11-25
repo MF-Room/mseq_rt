@@ -136,10 +136,6 @@ play the same, tick for tick (`make hil` checks it). The differences:
 * **Quitting:** the board halts once the closing messages have gone out. Under probe-rs, the run
   then ends with success.
 
-The board keeps the quirks of mseq_core, as the desktop does. In slave mode, the downbeat (step 0)
-after a Start is not played. A Stop between a pre-tick and its Clock leaves the note of that step
-playing after the next Continue.
-
 ## Tests
 
 `make hil` (or `scripts/hil.sh [master|slave|store]...`) runs the board against desktop mseq
@@ -154,13 +150,17 @@ running the same app, through [`tester/`](tester), a host tool. Logs and capture
     * Start first;
     * Stop last, with no note left playing;
     * the halt.
-* **slave:** the tester clocks both with Start, Stop, Continue, a stopped clock and a tempo
-  change, then quits them.
+* **slave:** the tester clocks both with Start, Stop, Continue, a stopped clock, a restart while a
+  note plays and a tempo change, then quits them.
   * Checks:
+    * nothing sent before the clock source's Start;
     * the same Clocks;
     * the same transport;
     * the same notes, tick for tick;
-    * the tempo measured, and unknown once the clock stops.
+    * the downbeat on the first Clock after each Start and Continue;
+    * every note lasting its length, with no note-off of a note not playing;
+    * the tempo measured, and unknown once the clock stops;
+    * Stop last, with no note left playing.
 * **store:** over three boots, a key changed at runtime is saved by the flush task and played after
   the next boot. The store is left as found.
 

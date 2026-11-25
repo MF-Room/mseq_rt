@@ -827,9 +827,9 @@ dependencies = [
 
 [[package]]
 name = "mseq"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84fda6a9238a3c5ee07edef83d50c6d10d8a2d172acb1510d59bc38ecb27e1cf"
+checksum = "687de3ae458ab4687dc9c31f4b1d24ab31461e810a08dca806652c861fe30a21"
 dependencies = [
  "csv",
  "fs-err",
@@ -845,9 +845,9 @@ dependencies = [
 
 [[package]]
 name = "mseq_core"
-version = "2.1.0"
+version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04661b7df5f1944404401eeec5fcd5166e997d1d8d656b65675d226662a3d4ca"
+checksum = "68b69d35644c97a0b7cd536594e9210aa8888ab01102b2d9869f687c65998514"
 dependencies = [
  "get-size2",
  "hashbrown",

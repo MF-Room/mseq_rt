@@ -94,20 +94,64 @@ impl Transcript {
             .collect()
     }
 
-    /// The notes still playing at the end: started, and not stopped after.
+    /// The notes still playing at the end, as (channel - 1, note): started, and not stopped after.
     pub fn hanging_notes(&self) -> Vec<(u8, u8)> {
-        let mut playing = vec![];
-        for (_, bytes) in &self.messages {
+        let (notes, _) = self.pair_notes();
+        notes
+            .iter()
+            .filter(|note| note.clocks.is_none())
+            .map(|note| note.key)
+            .collect()
+    }
+
+    /// Each note played, in the order they started.
+    pub fn notes(&self) -> Vec<Note> {
+        self.pair_notes().0
+    }
+
+    /// The note-offs that stopped no note, as (Clocks before, channel - 1, note).
+    pub fn stray_note_offs(&self) -> Vec<(usize, u8, u8)> {
+        self.pair_notes().1
+    }
+
+    /// Pairs each note-off with the earliest note-on of the same key still playing.
+    fn pair_notes(&self) -> (Vec<Note>, Vec<(usize, u8, u8)>) {
+        let mut notes: Vec<Note> = vec![];
+        let mut strays = vec![];
+        for (clock, bytes) in &self.messages {
             let [status, note, velocity] = bytes[..] else {
                 continue;
             };
             let key = (status & 0x0F, note);
             match status & 0xF0 {
-                NOTE_ON if velocity > 0 => playing.push(key),
-                NOTE_ON | NOTE_OFF => playing.retain(|playing| *playing != key),
+                NOTE_ON if velocity > 0 => notes.push(Note {
+                    clock: *clock,
+                    key,
+                    clocks: None,
+                }),
+                NOTE_ON | NOTE_OFF => {
+                    match notes
+                        .iter_mut()
+                        .find(|note| note.key == key && note.clocks.is_none())
+                    {
+                        Some(note) => note.clocks = Some(clock - note.clock),
+                        None => strays.push((*clock, key.0, key.1)),
+                    }
+                }
                 _ => {}
             }
         }
-        playing
+        (notes, strays)
     }
+}
+
+/// A note played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Note {
+    /// The number of Clocks before its note-on.
+    pub clock: usize,
+    /// Its channel - 1, and its note.
+    pub key: (u8, u8),
+    /// The number of Clocks it lasted, `None` if it was still playing at the end.
+    pub clocks: Option<usize>,
 }

@@ -21,7 +21,7 @@ rtic-sync = "1.6.1"
 embedded-alloc = "0.7.0"
 heapless = "0.9.4"
 
-mseq_core = "2.1.0"
+mseq_core = "2.2.0"
 objshelf = "0.1.0"
 embedded-hal-bus = "0.3.0"
 embedded-graphics-core = "0.4.1"

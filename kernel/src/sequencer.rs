@@ -18,7 +18,7 @@ pub enum Mode {
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub enum Step {
-    /// No tick: no Clock in the batch, or the sequencer has finished.
+    /// No tick: the sequencer has finished.
     Idle,
     /// One tick.
     Ticked,
@@ -40,21 +40,22 @@ pub struct Sequencer<A> {
 }
 
 impl<A: Conductor> Sequencer<A> {
-    /// Initializes the conductor, and runs the first pre-tick, as both desktop loops do before
-    /// waiting for the first tick: the first `update` then sees step 0.
+    /// Initializes the conductor, as both desktop loops do.
+    ///
+    /// - In master mode, the first pre-tick runs too, before the first tick: the first `update`
+    ///   then sees step 0.
+    /// - In slave mode, the sequencer waits paused for the clock source's Start, with the tempo
+    ///   unknown, and updates on each of its Clocks.
     pub fn new(mut app: A, out: MidiOut, mode: Mode) -> Self {
         let mut context = Context::default();
         let mut controller = MidiController::new(out);
-        context.init(&mut app, &mut controller);
-        if mode == Mode::Slave {
-            // A slave waits for the master's Start, and a BPM set in `init` is not the master's:
-            // it is unknown until a beat of clock is measured.
-            context.pause();
-            context.clear_bpm();
-            // Both override what `init` left in the context.
-            app.context_changed(&context);
+        match mode {
+            Mode::Master => {
+                context.init(&mut app, &mut controller);
+                context.process_pre_tick(&mut app, &mut controller);
+            }
+            Mode::Slave => context.init_slave(&mut app, &mut controller),
         }
-        context.process_pre_tick(&mut app, &mut controller);
         Self {
             context,
             app,
@@ -81,18 +82,15 @@ impl<A: Conductor> Sequencer<A> {
         self.context.get_period_us()
     }
 
-    /// One tick of the clock: the post-tick of the current step, then the pre-tick of the next,
-    /// unless the conductor quit. The desktop loops check for quit between the two as well, so
-    /// the step on which the conductor quits still plays.
+    /// Master mode: one tick of the clock: the post-tick of the current step, then the pre-tick of
+    /// the next, unless the conductor quit. The desktop loop checks for quit between the two as
+    /// well, so the step on which the conductor quits still plays.
     pub fn tick(&mut self) -> Step {
         if self.finished {
             return Step::Idle;
         }
         self.context.process_post_tick(&mut self.controller);
-        if !self.context.is_running() {
-            info!("Sequencer stopped by the conductor");
-            self.controller.finish();
-            self.finished = true;
+        if self.quit() {
             return Step::Quit;
         }
         self.context
@@ -100,54 +98,34 @@ impl<A: Conductor> Sequencer<A> {
         Step::Ticked
     }
 
-    /// Applies a batch of transport from the clock source, received at `received`, as the desktop
-    /// slave loop does:
-    ///
-    /// 1. Start, Stop and Continue, in arrival order, and their messages sent at once: the master
-    ///    may stop clocking across a transport change, and waiting for the next pre-tick would
-    ///    strand a Stop and leave notes hanging.
-    /// 2. `context_changed`, as no update may follow.
-    /// 3. If the batch held a Clock, the BPM of the last beat, if this Clock ends one, then a
-    ///    tick. Several Clocks in a batch make one tick.
-    pub fn transport(
-        &mut self,
-        batch: impl IntoIterator<Item = MidiMessage>,
-        received: Timestamp,
-    ) -> Step {
+    /// Slave mode: a Clock of the clock source, received at `received`: the BPM of the last beat,
+    /// if this Clock ends one, then the step it plays.
+    pub fn clock(&mut self, received: Timestamp) -> Step {
         if self.finished {
             return Step::Idle;
         }
-        let mut clock = false;
-        let mut transport = false;
-        for message in batch {
-            match message {
-                MidiMessage::Start => self.context.start(),
-                MidiMessage::Stop => self.context.pause(),
-                MidiMessage::Continue => self.context.resume(),
-                MidiMessage::Clock => {
-                    clock = true;
-                    continue;
-                }
-                // Only transport is queued for this.
-                _ => continue,
-            }
-            transport = true;
-        }
-        if transport {
-            self.context.flush_sys_instructions(&mut self.controller);
-            self.app.context_changed(&self.context);
-        }
-        if !clock {
-            return Step::Idle;
-        }
-        // Before the tick, as on the desktop, so that its update sees it.
+        // Before the step, as on the desktop, so that its update sees it.
         if let Some(bpm) = self.meter.clock(received) {
             if self.context.get_bpm() != Some(bpm) {
                 info!("Clock source at {bpm} BPM");
             }
             self.context.set_bpm(bpm);
         }
-        self.tick()
+        self.context
+            .process_transport(&mut self.app, &mut self.controller, MidiMessage::Clock);
+        if self.quit() {
+            return Step::Quit;
+        }
+        Step::Ticked
+    }
+
+    /// Slave mode: a Start, Stop or Continue of the clock source, applied and sent on at once.
+    pub fn transport(&mut self, message: MidiMessage) {
+        if self.finished {
+            return;
+        }
+        self.context
+            .process_transport(&mut self.app, &mut self.controller, message);
     }
 
     /// The clock source sent no Clock for a while: its tempo is unknown until it runs for a beat
@@ -160,6 +138,18 @@ impl<A: Conductor> Sequencer<A> {
         self.meter.reset();
         self.context.clear_bpm();
         self.app.context_changed(&self.context);
+    }
+
+    /// Once the conductor quit, sends the closing messages and finishes the sequencer: nothing
+    /// happens from then on.
+    fn quit(&mut self) -> bool {
+        if self.context.is_running() {
+            return false;
+        }
+        info!("Sequencer stopped by the conductor");
+        self.controller.finish();
+        self.finished = true;
+        true
     }
 
     /// Hands the conductor a batch of channel messages from the input `input_id`.

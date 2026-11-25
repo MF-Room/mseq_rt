@@ -30,7 +30,7 @@
 //!   └─► midi1 / midi2 (priority 4): InPort::on_interrupt
 //!         ├─ Transport (Clock, Start, Stop, Continue) of MIDI IN 1, in slave mode
 //!         │     └─► transport channel ─► slave_transport (priority 3)
-//!         │           └─► seq.transport(): start/pause/resume, then a tick on Clock
+//!         │           └─► seq.clock() on a Clock, seq.transport() on Start, Stop, Continue
 //!         ├─ Other transport: dropped, as the desktop drops it from inputs that are not the
 //!         │  clock source
 //!         └─ Channel messages (note, CC, PC, pitch bend)
@@ -38,14 +38,15 @@
 //!                     └─► seq.handle_input()
 //! ```
 //!
-//! Each consumer takes whatever is queued when it wakes up in one batch, as the desktop takes a
-//! whole queue: several Clocks in a batch make one tick.
+//! `handle_input` takes whatever is queued when it wakes up, in batches of one input's messages, as
+//! the desktop takes a whole queue. `slave_transport` takes the transport one message at a time,
+//! so that each Clock plays a step.
 //!
 //! ## MIDI output
 //!
 //! ```text
 //! master_clock (RTC wakeup)  ─or─  slave_transport (MIDI IN 1's Clock)
-//!   └─► seq.tick(): post-tick, then pre-tick
+//!   └─► seq.tick(): post-tick, then pre-tick  ─or─  seq.clock(): the Clock, update, its notes
 //!         └─► MidiController ─► MidiOut: whole messages into a queue, then USART1 pended
 //!               └─► midi1 (priority 4): OutPort::on_interrupt, one byte per TXE interrupt
 //! ```
@@ -290,7 +291,8 @@ mod app {
         }
     }
 
-    /// Slave mode: applies the transport of MIDI IN 1, in arrival order, and ticks on its Clock.
+    /// Slave mode: applies the transport of MIDI IN 1 message by message, in arrival order: each
+    /// Clock plays a step.
     ///
     /// The tempo is the master's, measured over each beat of clock. It is unknown until the first
     /// beat is measured, and again `CLOCK_TIMEOUT` after the last Clock.
@@ -303,10 +305,10 @@ mod app {
         // When the last Clock arrived, while the clock source runs.
         let mut last_clock = None;
         loop {
-            let first = match last_clock {
+            let message = match last_clock {
                 None => transport.recv().await,
                 Some(at) => match Mono::timeout_at(at + CLOCK_TIMEOUT, transport.recv()).await {
-                    Ok(first) => first,
+                    Ok(message) => message,
                     Err(_) => {
                         last_clock = None;
                         cx.shared.seq.lock(Sequencer::clock_stopped);
@@ -315,23 +317,18 @@ mod app {
                 },
             };
             // MIDI IN 1 keeps its sender for good.
-            let Ok(first) = first else {
+            let Ok(message) = message else {
                 return;
             };
-            let woke = Mono::now();
+            if message != MidiMessage::Clock {
+                cx.shared.seq.lock(|seq| seq.transport(message));
+                continue;
+            }
+            last_clock = Some(Mono::now());
             let received = Timestamp::now(&mut rtc);
-            // The batch is what is queued by now.
-            let step = cx.shared.seq.lock(|seq| {
-                let rest = core::iter::from_fn(|| transport.try_recv().ok());
-                seq.transport(core::iter::once(first).chain(rest), received)
-            });
-            match step {
-                Step::Idle => {}
-                Step::Ticked => last_clock = Some(woke),
-                Step::Quit => {
-                    spawned(shutdown::spawn());
-                    return;
-                }
+            if cx.shared.seq.lock(|seq| seq.clock(received)) == Step::Quit {
+                spawned(shutdown::spawn());
+                return;
             }
         }
     }
