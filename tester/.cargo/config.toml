@@ -1,0 +1,3 @@
+# A host tool: the firmware's `.cargo/config.toml`, one level up, builds for the board.
+[build]
+target = "host-tuple"
