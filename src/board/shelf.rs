@@ -37,8 +37,10 @@ pub type Backend = NorBackend<Flash>;
 /// The app's store, on the NOR flash.
 pub type Shelf = ObjShelf<Backend>;
 
-/// The part of the NOR the store takes: its first 64 sectors, `STORE_BYTES`. Mounting
-/// reads all of it, in about 0.3 s.
+/// The part of the NOR the store takes: all of it, `STORE_BYTES`. Mounting reads the header of each
+/// sector and every page of the sectors in use: 0.42 s with 64 in use, up to about 2.4 s once wear
+/// leveling has used them all. mseq_pcb_tb's NOR test erases and rewrites the last sector: run on a
+/// board, it loses what the store kept there.
 const REGION: Range<u32> = 0..STORE_BYTES as u32;
 
 /// The pins of SPI2 and of the NOR's chip select.

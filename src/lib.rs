@@ -113,9 +113,10 @@ use objshelf::{ObjShelf, backend::Backend};
 
 use host::Platform;
 
-/// Bytes of the app's store: on the board, the first 64 sectors of the NOR flash. The desktop runner
-/// gives its store the same size, so that an app that fits on the desktop fits on the board.
-pub const STORE_BYTES: usize = 64 * 4096;
+/// Bytes of the app's store: on the board, the whole NOR flash, its 512 sectors of 4 KiB. The
+/// desktop runner gives its store the same size, so that an app that fits on the desktop fits on the
+/// board.
+pub const STORE_BYTES: usize = 512 * 4096;
 
 /// About how many bytes of RAM the store's cached objects take: objshelf's RAM budget, the same on
 /// both platforms.

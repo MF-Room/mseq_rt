@@ -55,7 +55,7 @@
   \node[cobj, fill=cB!35, draw=cB!70!black] (steps) at (5.75,3.75)
     {\textbf{Steps}, \texttt{mseq\_core}'s\\The same order, in master or slave mode};
   \node[cobj, fill=cA!35, draw=cA!70!black] (store) at (5.75,2.7)
-    {\textbf{Store}, \texttt{objshelf}'s, 256 KiB\\Written in the background on \texttt{flush}};
+    {\textbf{Store}, \texttt{objshelf}'s, 2 MiB\\Written in the background on \texttt{flush}};
   \node[cobj] (screen) at (5.75,1.65)
     {\textbf{Screen}\\Text, 6 lines of 21, shown when it changes};
   \node[cobj] (run) at (5.75,0.6)
@@ -80,7 +80,7 @@
   \node[pobj, minimum height=1.15cm] (brun) at (13.15,5.05)
     {\textbf{\texttt{run!}}\\An RTIC kernel, STM32F413\\\texttt{thumbv7em-none-eabihf}};
   \node[pobj] (bmidi) at (13.15,3.75) {\textbf{MIDI IN 1 and 2, MIDI OUT}\\RTIC tasks, the RTC's clock};
-  \node[pobj] (bstore) at (13.15,2.7) {\textbf{NOR flash}\\W25Q16JV, its first 256 KiB};
+  \node[pobj] (bstore) at (13.15,2.7) {\textbf{NOR flash}\\W25Q16JV, all of its 2 MiB};
   \node[pobj] (bscreen) at (13.15,1.65) {\textbf{OLED}\\SSD1309, on I2C};
   \node[pobj] (bseed) at (13.15,0.6)
     {\textbf{Mode}: switch SW3\\\textbf{Seed}: the RNG};
