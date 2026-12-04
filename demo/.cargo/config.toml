@@ -1,0 +1,8 @@
+# The board: these apply to its target only. The desktop builds for the host, as any crate.
+[target.thumbv7em-none-eabihf]
+rustflags = ["-C", "linker=flip-link", "-C", "link-arg=-Tlink.x"]
+runner = "probe-rs run --chip STM32F413CHUx"
+
+# Builds the firmware, flashes it and shows its RTT log.
+[alias]
+board = "run --target thumbv7em-none-eabihf --profile board"

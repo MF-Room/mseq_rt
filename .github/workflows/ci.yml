@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [ '**' ]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The desktop runner reaches the MIDI ports through mseq and midir, which link against ALSA.
+      - name: Install ALSA
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabihf
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            demo
+            tester
+
+      - name: rustfmt
+        run: |
+          cargo fmt --check
+          (cd demo && cargo fmt --check)
+          (cd tester && cargo fmt --check)
+
+      - name: clippy (desktop)
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: clippy (board)
+        run: cargo clippy --locked --target thumbv7em-none-eabihf -- -D warnings
+
+      - name: test
+        run: cargo test --locked
+
+      - name: doc (as docs.rs, for both targets)
+        run: |
+          cargo doc --locked --no-deps
+          cargo doc --locked --no-deps --target thumbv7em-none-eabihf
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+      # Packages the crate and builds it as crates.io will: a file left out of the package breaks
+      # this step, not the publish.
+      - name: package
+        run: cargo package --locked
+
+      # Checked only: linking the firmware needs flip-link, and running it the board.
+      - name: clippy (demo, on both targets)
+        working-directory: demo
+        run: |
+          cargo clippy --locked -- -D warnings
+          cargo clippy --locked --target thumbv7em-none-eabihf -- -D warnings
+
+      - name: clippy (tester)
+        working-directory: tester
+        run: cargo clippy --locked -- -D warnings

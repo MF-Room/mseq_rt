@@ -1,0 +1,29 @@
+[package]
+name = "demo"
+version = "0.1.0"
+authors = ["Julien Eudine <julien@eudine.fr>", "Marius Debussche <marius.debussche@gmail.com>"]
+edition = "2024"
+publish = false
+description = "The demo app of mseq_rt, on the desktop and on the MSeq board."
+
+[dependencies]
+log = { version = "0.4.35", default-features = false }
+# The desktop runner and the board's kernel: mseq_rt builds the one of the target.
+mseq_rt = { path = ".." }
+
+# The desktop's log.
+[target.'cfg(not(target_os = "none"))'.dependencies]
+env_logger = "0.11.12"
+
+# The firmware's profiles: `board` for `cargo board`, `board-debug` for gdb.
+[profile.board]
+inherits = "release"
+codegen-units = 1
+incremental = false
+lto = true
+opt-level = 2
+
+[profile.board-debug]
+inherits = "board"
+debug = true
+overflow-checks = true

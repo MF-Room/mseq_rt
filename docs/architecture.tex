@@ -1,0 +1,105 @@
+% Schematic of mseq_rt, shown in README.md: what an app gets the same on both platforms, in the
+% middle, and how the desktop, on the left, and the MSeq board, on the right, provide it.
+% architecture.svg is generated from this file: edit this one, then regenerate it with
+%   pdflatex architecture.tex && pdftocairo -svg architecture.pdf architecture.svg
+%
+% The style is the one of mseq's and objshelf's docs/architecture.tex: the same fonts (Libertine,
+% Inconsolata) at 8 pt, drawn at paper size so it is never scaled, square boxes, straight arrows,
+% and Okabe-Ito tints with darkened outlines (green for the user code, one colour per part of the
+% app's world, purple for the platforms, neutral black!4 for the rest). Frames and box outlines are
+% thin while every connector is black and thicker, so the two are never confused; calls are dashed,
+% data moves on solid lines. All text is one size; box titles are in bold, code identifiers are in
+% \texttt and keep their case, every other text block starts with a capital.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[tt=false, type1=true]{libertine}
+\usepackage[varqu]{zi4}
+\usepackage[libertine]{newtxmath}
+\usetikzlibrary{backgrounds}
+\renewcommand{\small}{\fontsize{8}{10}\selectfont}
+% White background with a margin, so the figure stays readable in GitHub's dark mode
+\tikzset{every picture/.append style={show background rectangle, inner frame sep=6pt,
+                                      background rectangle/.style={fill=white}}}
+
+\begin{document}
+\definecolor{cG}{HTML}{009E73}  % user code: Okabe-Ito bluish green
+\definecolor{cA}{HTML}{E69F00}  % the store: Okabe-Ito orange
+\definecolor{cB}{HTML}{56B4E9}  % the steps: Okabe-Ito sky blue
+\definecolor{cC}{HTML}{9467BD}  % the platforms: purple
+% Coordinates in cm, y pointing up, origin at the bottom left of the desktop's frame. The five rows
+% (y = 5.05, 3.75, 2.7, 1.65 and 0.6) are shared by the three frames, so every connector is
+% straight.
+\begin{tikzpicture}[
+    x=1cm, y=1cm, font=\small,
+    frame/.style = {draw=black!35, thin},
+    % Boxes are placed by the middle of their left edge, so lines along a row stay straight
+    obj/.style   = {draw=black!60, thin, fill=black!4, align=center, inner sep=1.5pt, anchor=west},
+    cobj/.style  = {obj, minimum width=5.7cm, minimum height=0.8cm},
+    pobj/.style  = {obj, fill=cC!30, draw=cC!70!black, minimum width=3.9cm, minimum height=0.8cm},
+    ttl/.style   = {font=\small\itshape, anchor=south west, inner sep=1pt},
+    lbl/.style   = {inner sep=1.5pt, align=center},
+    link/.style  = {line width=0.8pt},
+    ar/.style    = {link, -latex},
+    both/.style  = {link, latex-latex},
+    call/.style  = {ar, densely dashed},
+  ]
+
+  %% ============================== the same on both platforms
+  \node[ttl] at (5.6,5.8) {The same on both platforms};
+  \draw[frame] (5.6,0) rectangle (11.6,5.8);
+
+  \node[cobj, minimum height=1.15cm, fill=cG!20, draw=cG!70!black] (app) at (5.75,5.05)
+    {\textbf{\texttt{App}}, the user code, written once\\
+     \texttt{new}, \texttt{init}, \texttt{update}, \texttt{handle\_input},\\
+     \texttt{context\_changed}, \texttt{screen}};
+  \node[cobj, fill=cB!35, draw=cB!70!black] (steps) at (5.75,3.75)
+    {\textbf{Steps}, \texttt{mseq\_core}'s\\The same order, in master or slave mode};
+  \node[cobj, fill=cA!35, draw=cA!70!black] (store) at (5.75,2.7)
+    {\textbf{Store}, \texttt{objshelf}'s, 256 KiB\\Written in the background on \texttt{flush}};
+  \node[cobj] (screen) at (5.75,1.65)
+    {\textbf{Screen}\\Text, 6 lines of 21, shown when it changes};
+  \node[cobj] (run) at (5.75,0.6)
+    {\textbf{\texttt{mode}} and \textbf{\texttt{seed}}\\Fixed for the whole run};
+
+  %% ============================== desktop
+  \node[ttl] at (0,5.8) {Desktop};
+  \draw[frame] (0,0) rectangle (4.2,5.8);
+
+  \node[pobj, minimum height=1.15cm] (drun) at (0.15,5.05)
+    {\textbf{\texttt{desktop::run}}\\In the app's \texttt{main}\\Any target with an OS};
+  \node[pobj] (dmidi) at (0.15,3.75) {\textbf{MIDI}\\mseq's loop, the OS's ports};
+  \node[pobj] (dstore) at (0.15,2.7) {\textbf{A directory}\\objshelf's \texttt{fs} backend};
+  \node[pobj] (dscreen) at (0.15,1.65) {\textbf{The terminal}\\A box redrawn in place};
+  \node[pobj] (dseed) at (0.15,0.6)
+    {\textbf{Mode}: an input marked \texttt{slave}\\\textbf{Seed}: the OS};
+
+  %% ============================== MSeq board
+  \node[ttl] at (13,5.8) {MSeq board};
+  \draw[frame] (13,0) rectangle (17.2,5.8);
+
+  \node[pobj, minimum height=1.15cm] (brun) at (13.15,5.05)
+    {\textbf{\texttt{run!}}\\An RTIC kernel, STM32F413\\\texttt{thumbv7em-none-eabihf}};
+  \node[pobj] (bmidi) at (13.15,3.75) {\textbf{MIDI IN 1 and 2, MIDI OUT}\\RTIC tasks, the RTC's clock};
+  \node[pobj] (bstore) at (13.15,2.7) {\textbf{NOR flash}\\W25Q16JV, its first 256 KiB};
+  \node[pobj] (bscreen) at (13.15,1.65) {\textbf{OLED}\\SSD1309, on I2C};
+  \node[pobj] (bseed) at (13.15,0.6)
+    {\textbf{Mode}: switch SW3\\\textbf{Seed}: the RNG};
+
+  %% ============================== connectors: each row, out to both platforms
+  % Each platform builds the app and runs it
+  \draw[call] (drun.east) -- (app.west) node[lbl, pos=0.5, above] {Runs};
+  \draw[call] (brun.west) -- (app.east) node[lbl, pos=0.5, above] {Runs};
+  % MIDI in and out
+  \draw[both] (dmidi.east) -- (steps.west) node[lbl, pos=0.5, above] {MIDI};
+  \draw[both] (steps.east) -- (bmidi.west) node[lbl, pos=0.5, above] {MIDI};
+  % The store is read at mount, and written on flush
+  \draw[both] (dstore.east) -- (store.west) node[lbl, pos=0.5, above] {Objects};
+  \draw[both] (store.east) -- (bstore.west) node[lbl, pos=0.5, above] {Objects};
+  % The screen's text goes out
+  \draw[ar] (screen.west) -- (dscreen.east) node[lbl, pos=0.5, above] {Text};
+  \draw[ar] (screen.east) -- (bscreen.west) node[lbl, pos=0.5, above] {Pixels};
+  % The mode and the seed come in, once
+  \draw[ar] (dseed.east) -- (run.west);
+  \draw[ar] (bseed.west) -- (run.east);
+\end{tikzpicture}
+\end{document}
