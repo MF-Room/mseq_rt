@@ -6,7 +6,24 @@
 //!
 //! Each scenario starts with the board's store in C, as the desktop's new store is: if a run that
 //! failed or a session by hand left another key, the tester moves it to C first. The desktop gets
-//! the seed the board logs, so that the app's random choices are the same on both.
+//! the seed the board logs, so that the app's random choices are the same on both: `SEED=0x… make
+//! hil` builds the board with a run's seed, to replay it. Logs and captures go to `target/hil/`.
+//!
+//! - **master:** both play on their own clocks, echo the same notes, then quit. Checks: the track
+//!   tick for tick against the desktop, the echoes, the tempo within the RTC's steps, Start first,
+//!   Stop last with no note left playing, and the halt.
+//! - **slave:** the tester clocks both with Start, Stop, Continue, a stopped clock, a restart while
+//!   a note plays and a tempo change, sends two CC 22, then quits them. Checks: nothing sent
+//!   before the clock source's Start; the same Clocks, transport and notes, tick for tick; the
+//!   downbeat on the first Clock after each Start and Continue; CC 22 moving both to the same
+//!   random keys; every note lasting its length, with no note-off of a note not playing; the tempo
+//!   measured, and unknown once the clock stops; Stop last, with no note left playing.
+//! - **store:** over four boots, a key changed at runtime is saved by the flush task and played
+//!   after the next boot: a semitone up, back to C, at random by CC 22, then back to C.
+//!
+//! It needs access to the MIDI devices (on Linux, the `audio` group: `scripts/hil.sh` uses `sg
+//! audio` when the session lacks it). MIDI IN 2 is only built, not tested: it would need a second
+//! host output.
 
 mod board;
 mod desktop;

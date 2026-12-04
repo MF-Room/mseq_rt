@@ -7,6 +7,23 @@
 //! and the kernel brings the rest: the RTIC tasks below, the allocator, the logger (RTT) and the
 //! panic handler.
 //!
+//! ## Hardware
+//!
+//! | Function | Pins | Peripheral |
+//! |---|---|---|
+//! | MIDI IN 1 (clock source in slave mode) | PB3 | USART1 RX |
+//! | MIDI IN 2 | PA3 | USART2 RX |
+//! | MIDI OUT | PA15 | USART1 TX |
+//! | MIDI THRU | | Copies MIDI IN 1 in hardware |
+//! | Master/slave switch (SW3) | PA1 | MST pulls it low, SLV high |
+//! | NOR flash (W25Q16JV, 2 MiB), the store | PB13 SCK, PB14 MISO, PB15 MOSI, PB12 CS | SPI2 |
+//! | FRAM (MB85RS256B), unused | PB10 CS, pulled up | SPI2 |
+//! | Screen (SSD1309 OLED, 128 × 64, header J1) | PB6 SCL, PB7 SDA | I2C1, 400 kHz, pulled up on the module |
+//! | USB-C serial (CP2102N), to flash through the bootloader | PA9 TX, PA10 RX | USART1 |
+//!
+//! Clocks: the 25 MHz HSE crystal makes the 96 MHz system clock (and the 48 MHz of the RNG), and
+//! the 32.768 kHz LSE crystal drives the RTC, the sequencer's time base. TIM5 times the log.
+//!
 //! ## Tasks
 //!
 //! | Task | Priority | Kind | Description |

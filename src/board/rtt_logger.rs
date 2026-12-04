@@ -7,7 +7,19 @@
 //!
 //! The seconds since boot, the level, the source, then the message. The source is the first part
 //! of the record's target: the kernel's records name their part (`kernel`, `clock`, `midi`,
-//! `store`), and the others show their crate (`mseq_core`, the app's).
+//! `store`, `screen`), and the others show their crate (`mseq_core`, the app's).
+//!
+//! The kernel's levels:
+//!
+//! - `error`: a store write failed, or MIDI OUT dropped a message (logged by mseq_core);
+//! - `warn`: something went wrong and the kernel carried on: MIDI IN losses, a preempted flush;
+//! - `info`: the session's milestones: boot, the store, the clock source's tempo, quitting;
+//! - `debug`: the flash's ID, each input batch, and each flush with its duration;
+//! - `trace`: each MIDI message sent, and each screen update with its size.
+//!
+//! MIDI IN errors (overrun, framing, noise) and messages dropped for lack of room are counted in
+//! the interrupts, which don't log, and reported once a second at most. A panic prints its
+//! message; probe-rs catches a HardFault and prints its backtrace.
 
 use log::{LevelFilter, Log, Metadata, Record};
 use rtt_target::{rprintln, rtt_init_print};
