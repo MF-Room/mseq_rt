@@ -141,7 +141,12 @@ the desktop what the board does:
   its changes when the app flushes, while the app keeps running, and once more when the run ends.
 * **The screen:** with `config.show_screen`, the app's text is printed in a box of the board's size
   whenever it changes, redrawn in place in a terminal.
-* **Seed:** random, from the operating system.
+* **Seed:** random, from the operating system; or `config.seed`, else the `SEED` environment
+  variable, in hexadecimal (`0x…`) or decimal, as on the board. The runner logs it at `info` with
+  the mode, so a run can be replayed: `SEED=0x3f2f1f378efb0057 cargo run -- 1 0`.
+* **Logs:** through `log`, to whatever logger the app's `main` sets up. The demo's goes to stderr,
+  at `RUST_LOG`'s level, `info` by default. In a terminal the screen is redrawn over it: send
+  stderr to a file to keep it (`2> demo.log`).
 * **Ready:** `config.ready`, if set, is told once mseq has opened the ports and initialized the app,
   for a caller that drives the inputs itself, as the tester does.
 
@@ -187,6 +192,9 @@ Build options, read at compile time:
 * `LOG_LEVEL`: `off`, `error`, `warn`, `info` (the default), `debug` or `trace`, e.g.
   `LOG_LEVEL=debug make rtt`.
 * `MODE`: `master` or `slave` sets the mode, whatever SW3 says.
+* `SEED`: sets the seed, in hexadecimal (`0x…`) or decimal, instead of the hardware RNG. The log
+  gives each run's seed: building with it replays the run's random choices, given the same input,
+  e.g. `SEED=0x3f2f1f378efb0057 make rtt`.
 
 Debug: `make gdb_server` opens the GDB server, then `make gdb` the client.
 
@@ -204,7 +212,8 @@ board:
   MIDI IN 2, and on both inputs in master mode, is dropped, as the desktop drops it from an input
   that is not the clock source.
 * **Mode:** SW3, or `MODE` at build time.
-* **Seed:** random, from the hardware RNG, as the desktop's is from the operating system.
+* **Seed:** random, from the hardware RNG, as the desktop's is from the operating system; or
+  `SEED` at build time.
 * **Screen:** the `screen` task takes the app's screen text every 50 ms, under the lock, and draws
   it on the 128 × 64 canvas when it changes, in a 6 × 10 font: 6 lines of 21 characters.
 
@@ -232,7 +241,7 @@ level, the source, then the message.
 ```text
     0.000 INFO  kernel    mseq_app 0.1.0 running demo 0.1.0
     0.000 INFO  kernel    STM32F413 36363738303351010024003E, reset: software
-    0.000 INFO  kernel    Master mode, seed 0x3f2f1f378efb0057
+    0.000 INFO  kernel    Master mode from SW3, seed 0x3f2f1f378efb0057 from the RNG
     0.307 INFO  store     Mounted in 307 ms: 6 objects, 2340 of 217620 bytes used, most worn sector at 2 of 100000 erases
     0.308 INFO  demo      Playing demo in B
     0.308 INFO  kernel    Ready, heap 2076 of 131072 bytes used

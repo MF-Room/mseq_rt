@@ -2,7 +2,8 @@
 //!
 //! - **On the desktop,** mseq_app's runner plays it on desktop mseq, with its store in
 //!   `target/store` and its screen in the terminal: `cargo run -- [<out port> <in port>]`. Without
-//!   port numbers, mseq lists the ports and asks.
+//!   port numbers, mseq lists the ports and asks. The log goes to stderr, at `RUST_LOG`'s level,
+//!   `info` by default, and `SEED` sets the seed.
 //! - **On the board,** mseq_app's kernel runs it: `cargo board` builds the firmware, flashes
 //!   it and shows its RTT log.
 
@@ -16,7 +17,7 @@ fn main() -> Result<(), mseq_app::desktop::Error> {
     use demo::Demo;
     use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
 
-    env_logger::init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let ports = std::env::args()
         .skip(1)
         .map(|arg| arg.parse().expect("a MIDI port number"))

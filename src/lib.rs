@@ -93,6 +93,7 @@ pub mod board;
 #[cfg(not(target_os = "none"))]
 pub mod desktop;
 pub mod host;
+mod seed;
 mod text;
 
 pub use mseq_core;
@@ -145,7 +146,8 @@ pub fn mode() -> Mode {
 }
 
 /// A random number, the same for the whole run, for the app to seed its own generator: from the
-/// hardware RNG on the board, from the operating system on the desktop.
+/// hardware RNG on the board, from the operating system on the desktop. The log gives it, and
+/// `SEED` sets it to replay a run: at build time on the board, at run time on the desktop.
 pub fn seed() -> u64 {
     Platform::current().seed
 }

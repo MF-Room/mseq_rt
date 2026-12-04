@@ -27,6 +27,7 @@ const CC_COUNT: u8 = 2;
 struct Probe {
     count: Handle<u32>,
     mode: Mode,
+    seed: u64,
 }
 
 impl Probe {
@@ -54,6 +55,7 @@ where
         Self {
             count,
             mode: crate::mode(),
+            seed: crate::seed(),
         }
     }
 
@@ -304,6 +306,33 @@ fn the_apps_notes_reach_the_wire() {
     );
     assert_eq!((note_ons, note_offs), (2, 1));
     session.finish();
+}
+
+#[test]
+fn the_app_gets_the_configs_seed() {
+    let _serial = serial();
+    let dir = Dir::new("seed");
+    let config = Config {
+        seed: Some(42),
+        ..dir.config()
+    };
+    let session = Session::<Probe>::start(config, Mode::Master).unwrap();
+    let seed = lock(&session.hosted).as_ref().unwrap().app().seed;
+    assert_eq!(seed, 42);
+    session.finish();
+}
+
+#[test]
+fn the_seed_is_the_configs_then_seeds_then_random() {
+    let unset = || Err(VarError::NotPresent);
+    let set = |text: &str| Ok(text.to_owned());
+    assert_eq!(seed(Some(7), set("0x2a")).unwrap(), (7, "the config"));
+    assert_eq!(seed(None, set("0x2a")).unwrap(), (42, "SEED"));
+    assert_eq!(seed(None, set("42")).unwrap(), (42, "SEED"));
+    assert!(matches!(seed(None, set("0xg")), Err(Error::Seed(text)) if text == "0xg"));
+    let (first, from) = seed(None, unset()).unwrap();
+    assert_eq!(from, "the OS");
+    assert_ne!(seed(None, unset()).unwrap().0, first);
 }
 
 #[test]

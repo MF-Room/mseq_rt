@@ -62,6 +62,7 @@ mod exit;
 mod heap;
 mod hosting;
 mod midi;
+mod options;
 mod rtc_clock;
 mod rtt_logger;
 mod sequencer;
@@ -137,7 +138,7 @@ mod app {
     use crate::board::rtc_clock::{self, MasterClock, Timestamp};
     use crate::board::rtt_logger::{LOG_LEVEL, RttLogger};
     use crate::board::sequencer::{Sequencer, Step};
-    use crate::board::{chip, exit, heap, shelf, time};
+    use crate::board::{chip, exit, heap, options, shelf, time};
     use crate::host::Platform;
 
     // SysTick at 100 Hz, for the timeout of `slave_transport` and the screen's refresh, which
@@ -159,17 +160,6 @@ mod app {
     /// How often, at most, what the MIDI inputs lost is reported.
     const LOSS_REPORT_PERIOD: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_secs(1);
-
-    /// `MODE=master` or `MODE=slave` at build time sets the mode, for tests run without a hand on
-    /// the switch. Without it, SW3 decides.
-    const MODE_OVERRIDE: Option<Mode> = match option_env!("MODE") {
-        None => None,
-        Some(mode) => match mode.as_bytes() {
-            b"master" => Some(Mode::Master),
-            b"slave" => Some(Mode::Slave),
-            _ => panic!("MODE must be `master` or `slave`"),
-        },
-    };
 
     #[shared]
     struct Shared {
@@ -219,9 +209,18 @@ mod app {
         let gpioa = dp.GPIOA.split(&mut rcc);
         let gpiob = dp.GPIOB.split(&mut rcc);
 
-        let mode = MODE_OVERRIDE.unwrap_or_else(|| switch_mode(gpioa.pa1));
-        let seed = dp.RNG.constrain(&mut rcc).next_u64();
-        info!(target: "kernel", "{mode:?} mode, seed {seed:#018x}");
+        let (mode, mode_from) = match options::MODE {
+            Some(mode) => (mode, "MODE"),
+            None => (switch_mode(gpioa.pa1), "SW3"),
+        };
+        let (seed, seed_from) = match options::SEED {
+            Some(seed) => (seed, "SEED"),
+            None => (dp.RNG.constrain(&mut rcc).next_u64(), "the RNG"),
+        };
+        info!(
+            target: "kernel",
+            "{mode:?} mode from {mode_from}, seed {seed:#018x} from {seed_from}"
+        );
 
         // MIDI
         let serial: Serial<USART1> = Serial::new(

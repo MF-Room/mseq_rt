@@ -37,13 +37,14 @@
 
 mod terminal;
 
+use std::env::{self, VarError};
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use log::{error, warn};
+use log::{error, info, warn};
 use mseq_core::{Conductor, Context, Instruction, MidiMessage};
 use objshelf::{ObjShelf, backend::fs::FsConfig};
 
@@ -66,15 +67,21 @@ pub struct Config {
     /// Told once mseq has opened the MIDI ports and initialized the app: from then on, nothing sent
     /// to its inputs is lost. For a caller that drives the inputs itself, as a test does.
     pub ready: Option<Sender<()>>,
+    /// What [`seed`](crate::seed) gives the app, to replay a run: the log gives each run's. If
+    /// `None`, the `SEED` environment variable, in hexadecimal (`0x…`) or decimal, as the board's
+    /// build option; without it, a random one.
+    pub seed: Option<u64>,
 }
 
 impl Config {
-    /// The store in `store`, the screen shown, and no one told when the app is ready.
+    /// The store in `store`, the screen shown, no one told when the app is ready, and the seed
+    /// from `SEED` or random.
     pub fn new(store: impl Into<PathBuf>) -> Self {
         Self {
             store: store.into(),
             show_screen: true,
             ready: None,
+            seed: None,
         }
     }
 }
@@ -87,6 +94,9 @@ pub enum Error {
     /// the process's.
     #[error("Another app is running in this process")]
     Running,
+    /// The `SEED` environment variable is set, to something that is not a seed.
+    #[error("SEED must be `0x` then hexadecimal digits, or decimal digits, in 64 bits: {0:?}")]
+    Seed(String),
     /// The store could not be mounted: its directory is used by another run, or holds something
     /// else.
     #[error("Store: {0:?}")]
@@ -138,9 +148,23 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A random seed, from the keys the operating system gives the standard library's hash maps.
-fn seed() -> u64 {
-    RandomState::new().build_hasher().finish()
+/// The seed of the run, and where it comes from: `config`'s, else the `SEED` environment variable
+/// (`env`), else a random one, from the keys the operating system gives the standard library's
+/// hash maps.
+fn seed(config: Option<u64>, env: Result<String, VarError>) -> Result<(u64, &'static str), Error> {
+    match (config, env) {
+        (Some(seed), _) => Ok((seed, "the config")),
+        (None, Ok(text)) => match crate::seed::parse(text.as_bytes()) {
+            Some(seed) => Ok((seed, "SEED")),
+            None => Err(Error::Seed(text)),
+        },
+        (None, Err(VarError::NotUnicode(text))) => {
+            Err(Error::Seed(text.to_string_lossy().into_owned()))
+        }
+        (None, Err(VarError::NotPresent)) => {
+            Ok((RandomState::new().build_hasher().finish(), "the OS"))
+        }
+    }
 }
 
 /// The app with its store, shared by mseq's threads, the flush thread and the session. `None` once
@@ -161,6 +185,8 @@ pub(crate) struct Session<A: App<FsBackend>> {
 impl<A: App<FsBackend> + Send + 'static> Session<A> {
     /// Mounts the store, builds the app on it, and starts the threads.
     pub(crate) fn start(config: Config, mode: Mode) -> Result<Self, Error> {
+        let (seed, seed_from) = seed(config.seed, env::var("SEED"))?;
+        info!("{mode:?} mode, seed {seed:#018x} from {seed_from}");
         let (flush, requests) = mpsc::channel();
         let claim = Claim::new(flush)?;
         let store_config = FsConfig {
@@ -171,7 +197,7 @@ impl<A: App<FsBackend> + Send + 'static> Session<A> {
         let store =
             ObjShelf::mount(store_config, CACHE_BYTES, request_flush).map_err(Error::Store)?;
         // A flush that `new` asks for waits in the channel for the thread.
-        let hosted = Hosted::new(store, Platform::new(request_flush, mode, seed()));
+        let hosted = Hosted::new(store, Platform::new(request_flush, mode, seed));
         let hosted = Arc::new(Mutex::new(Some(hosted)));
 
         let flusher = {
