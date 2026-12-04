@@ -24,6 +24,14 @@
 //! Clocks: the 25 MHz HSE crystal makes the 96 MHz system clock (and the 48 MHz of the RNG), and
 //! the 32.768 kHz LSE crystal drives the RTC, the sequencer's time base. TIM5 times the log.
 //!
+//! ## Boot
+//!
+//! `init`, with interrupts disabled, sets up the clocks and the logs, and reads the mode and the
+//! seed. It then sets up the OLED and plays the boot animation on it, about 1.2 s: a Lissajous
+//! figure that turns into the nut of the MF Room logo, over the app's name and version. Its last
+//! frame stays up while `init` mounts the store, builds the app and calls its `init`, and starts
+//! the clock, until the `screen` task replaces it with the app's screen.
+//!
 //! ## Tasks
 //!
 //! | Task | Priority | Kind | Description |
@@ -85,6 +93,7 @@ mod rtc_clock;
 mod rtt_logger;
 mod sequencer;
 mod shelf;
+mod splash;
 mod time;
 
 use panic_rtt_target as _;
@@ -130,6 +139,8 @@ pub mod __private {
     dispatchers = [ADC, DMA1_STREAM0, DMA2_STREAM5],
 )]
 mod app {
+    use alloc::format;
+
     use log::{info, trace, warn};
     use mseq_core::{InputQueue, MidiMessage};
     use rand_core::RngCore;
@@ -156,6 +167,7 @@ mod app {
     use crate::board::rtc_clock::{self, MasterClock, Timestamp};
     use crate::board::rtt_logger::{LOG_LEVEL, RttLogger};
     use crate::board::sequencer::{Sequencer, Step};
+    use crate::board::splash::Splash;
     use crate::board::{chip, exit, heap, oled, options, shelf, time};
     use crate::host::Platform;
 
@@ -175,11 +187,6 @@ mod app {
     const SCREEN_PERIOD: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_millis(50);
 
-    /// How long the OLED module takes to settle after power-up, its boost converter and its reset:
-    /// what the test bench waits.
-    const OLED_POWER_UP: <Mono as Timebase>::Duration =
-        <Mono as Timebase>::Duration::from_millis(100);
-
     /// How often, at most, what the MIDI inputs lost is reported.
     const LOSS_REPORT_PERIOD: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_secs(1);
@@ -197,7 +204,7 @@ mod app {
         /// `Some` in master mode.
         master: Option<MasterClock>,
         /// `None` without an OLED module.
-        oled_bus: Option<oled::Bus>,
+        panel: Option<oled::Panel>,
     }
 
     #[init(local = [
@@ -248,6 +255,15 @@ mod app {
             "{mode:?} mode from {mode_from}, seed {seed:#018x} from {seed_from}"
         );
 
+        // The screen, and the boot animation, whose last frame stays up while the store mounts.
+        let mut delay = cx.core.DWT.constrain(cx.core.DCB, &rcc.clocks).delay();
+        let mut panel =
+            oled::bus(dp.I2C1, gpiob.pb6, gpiob.pb7, &mut rcc, &mut delay).and_then(oled::connect);
+        if let Some(panel) = panel.as_mut() {
+            let caption = format!("{} {}", app.name, app.version);
+            oled::play(panel, Splash::new(seed, &caption));
+        }
+
         // MIDI
         let serial: Serial<USART1> = Serial::new(
             dp.USART1,
@@ -269,7 +285,6 @@ mod app {
         let (out_producer, out_consumer) = cx.local.out_queue.split();
 
         // The store, which the app takes.
-        let mut delay = cx.core.DWT.constrain(cx.core.DCB, &rcc.clocks).delay();
         let shelf = shelf::mount(
             dp.SPI2,
             shelf::Pins {
@@ -282,7 +297,6 @@ mod app {
             &mut delay,
             request_flush,
         );
-        let oled_bus = oled::bus(dp.I2C1, gpiob.pb6, gpiob.pb7, &mut rcc, &mut delay);
         let app = hosting::new_app(shelf, Platform::new(request_flush, mode, seed));
         let seq = Sequencer::new(app, MidiOut::new(out_producer), mode);
 
@@ -317,7 +331,7 @@ mod app {
                 in2: InPort::new(rx2, MIDI_IN_2, inputs, None),
                 out: OutPort::new(tx, out_consumer),
                 master,
-                oled_bus,
+                panel,
             },
         )
     }
@@ -456,12 +470,11 @@ mod app {
 
     /// Draws the app's screen text on the canvas when it changes, and sends the OLED the bytes
     /// that changed. The text is taken under the lock, and drawn and sent outside of it. A failed
-    /// send is tried again every period.
-    #[task(priority = 1, local = [canvas: Canvas = Canvas::new(), oled_bus], shared = [seq])]
+    /// send is tried again every period. The first send replaces the boot animation's last frame.
+    #[task(priority = 1, local = [canvas: Canvas = Canvas::new(), panel], shared = [seq])]
     async fn screen(mut cx: screen::Context) {
-        // Mono counts from boot.
-        Mono::delay_until(<Mono as Timebase>::Instant::from_ticks(0) + OLED_POWER_UP).await;
-        let mut panel = cx.local.oled_bus.take().and_then(oled::connect);
+        // In place: the panel holds a copy of the controller's RAM, 1 KiB.
+        let panel = cx.local.panel;
         let mut shown = None;
         let mut sent = false;
         let mut failing = false;

@@ -181,7 +181,7 @@ pub fn seed() -> u64 {
 /// 1. [`new`](Self::new), once.
 /// 2. [`init`](Self::init), once, then the other methods that play, as desktop mseq calls them.
 /// 3. [`screen`](Self::screen): on the desktop after each of the calls above, on the board every
-///    50 ms.
+///    50 ms, once its boot animation has played.
 ///
 /// The platforms also need the app to be `Send` and `'static`, which it is unless it holds
 /// something like an `Rc`.
