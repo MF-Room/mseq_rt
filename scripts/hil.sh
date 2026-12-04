@@ -25,7 +25,7 @@ firmware() {
 }
 
 (cd tester && cargo build --release)
-tester="tester/target/$(rustc --print host-tuple)/release/tester"
+tester=tester/target/release/tester
 
 status=0
 for scenario in "$@"; do
