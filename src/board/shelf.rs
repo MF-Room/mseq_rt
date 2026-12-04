@@ -1,9 +1,10 @@
 //! The objshelf store on the NOR flash (W25Q16JV on SPI2).
 //!
-//! The kernel mounts it at boot and hands it to the app, which loads and saves its objects whenever
-//! it likes: at boot, or at runtime, from RAM as long as they are cached. The kernel writes the
+//! The kernel mounts it at boot and keeps it with the app, which gets it in each call and loads and
+//! saves its objects whenever it likes: at boot, or at runtime, from RAM as long as they are
+//! cached. The kernel writes the
 //! changes to the flash from the `flush` task, of the lowest priority, which the app and objshelf
-//! trigger with [`crate::app::request_flush`].
+//! trigger with [`crate::board::app::request_flush`].
 
 use core::ops::Range;
 
@@ -23,21 +24,19 @@ use stm32f4xx_hal::{
     spi::{Mode, Phase, Polarity, Spi},
 };
 
-use driver::w25q16jv::W25q16jv;
-
-use crate::App;
-use crate::sequencer::Sequencer;
+use crate::board::driver::w25q16jv::W25q16jv;
+use crate::board::hosting::BoardApp;
+use crate::board::sequencer::Sequencer;
+use crate::{CACHE_BYTES, STORE_BYTES};
 
 pub type Flash = W25q16jv<ExclusiveDevice<Spi<SPI2>, PB12<Output>, NoDelay>>;
 /// The store's backend, which the app is generic over.
 pub type Backend = NorBackend<Flash>;
 pub type Shelf = ObjShelf<Backend>;
 
-/// The part of the NOR the store takes: its first 64 sectors, 256 KiB. Mounting reads all of it,
-/// in about 0.25 s.
-const REGION: Range<u32> = 0..64 * 4096;
-/// Objects in RAM take about this much: see objshelf's RAM budget.
-const CACHE_BYTES: usize = 32 * 1024;
+/// The part of the NOR the store takes: its first 64 sectors, `STORE_BYTES`. Mounting
+/// reads all of it, in about 0.25 s.
+const REGION: Range<u32> = 0..STORE_BYTES as u32;
 
 /// The pins of SPI2 and of the NOR's chip select.
 pub struct Pins {
@@ -95,7 +94,7 @@ pub fn mount(
 /// objshelf takes the lock only for short steps, and writes outside of it, so the tasks sharing
 /// `seq` keep running meanwhile. An object being written reads as busy (`Ok(None)`) to the app
 /// until it is done.
-pub fn flush(seq: &mut impl Mutex<T = Sequencer<App>>) {
+pub fn flush(seq: &mut impl Mutex<T = Sequencer<BoardApp>>) {
     match objshelf::flush(&mut ShelfLock(seq)) {
         Ok(Some(())) => {}
         // Every flush runs at the same priority, so none preempts another.
@@ -107,10 +106,10 @@ pub fn flush(seq: &mut impl Mutex<T = Sequencer<App>>) {
 /// The app's store, locked through the resource that holds the app.
 struct ShelfLock<'a, M>(&'a mut M);
 
-impl<M: Mutex<T = Sequencer<App>>> Mutex for ShelfLock<'_, M> {
+impl<M: Mutex<T = Sequencer<BoardApp>>> Mutex for ShelfLock<'_, M> {
     type T = Shelf;
 
     fn lock<R>(&mut self, f: impl FnOnce(&mut Shelf) -> R) -> R {
-        self.0.lock(|seq| f(seq.app_mut().shelf()))
+        self.0.lock(|seq| f(seq.app_mut().store()))
     }
 }

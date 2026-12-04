@@ -1,25 +1,52 @@
-[workspace]
-resolver = "3"
-members = [
-    "driver",
-    "kernel",
-    "user",
-]
-# A host tool, built for the host: see its own `.cargo/config.toml`.
-exclude = ["tester"]
+[package]
+name = "mseq_app"
+version = "0.1.0"
+edition = "2024"
+license = "LGPL-2.1-only"
+readme = "README.md"
+repository = "https://github.com/MF-Room/mseq_app"
+authors = ["Julien Eudine <julien@eudine.fr>", "Marius Debussche <marius.debussche@gmail.com>"]
+description = "Write an mseq app once, and run it on the desktop or on the MSeq board."
+keywords = ["midi", "music", "sequencer", "embedded"]
+categories = ["multimedia", "embedded", "no-std"]
+# The board's tools and tests stay in the repository. `demo/` and `tester/`, packages of their own,
+# are left out anyway.
+exclude = ["/.github", "/Makefile", "/init.gdb", "/rust-toolchain.toml", "/scripts"]
 
-[profile.dev]
-codegen-units = 1
-debug = true
-incremental = false
-lto = true
-opt-level = 2
-overflow-checks = true
+[dependencies]
+# Re-exported: the app and the platforms then agree on the versions of the types they share.
+mseq_core = { version = "2.2.0", features = ["get-size"] }
+objshelf = "0.1.0"
+log = { version = "0.4.35", default-features = false }
+thiserror = { version = "2.0.21", default-features = false }
 
-[profile.release]
-codegen-units = 1
-debug = false
-incremental = false
-lto = true
-opt-level = 2
-overflow-checks = false
+# The desktop runner: runs an app on desktop mseq, with its store on the file system.
+[target.'cfg(not(target_os = "none"))'.dependencies]
+mseq = "5.1.0"
+objshelf = { version = "0.1.0", features = ["fs"] }
+
+# The kernel of the MSeq board, an STM32F413.
+[target.'cfg(target_os = "none")'.dependencies]
+cortex-m = { version = "0.7.10", features = ["critical-section-single-core"] }
+stm32f4xx-hal = { version = "0.23.0", features = ["stm32f413"] }
+rtt-target = "0.6.2"
+panic-rtt-target = "0.2.0"
+cortex-m-semihosting = "0.6.0"
+# Minimal RTOS
+rtic = { version = "2.4.0", features = ["thumbv7-backend"] }
+rtic-monotonics = { version = "3.1.0", features = ["cortex-m-systick"] }
+rtic-sync = "1.6.1"
+# Allocator
+embedded-alloc = "0.7.0"
+heapless = "0.9.4"
+embedded-hal = "1.0.0"
+embedded-hal-bus = "0.3.0"
+embedded-storage = "0.3.2"
+# The screen's text.
+embedded-graphics = "0.8.2"
+# The version the HAL's RNG implements.
+rand_core = "0.9.3"
+
+# The desktop runner's docs, then the kernel's.
+[package.metadata.docs.rs]
+targets = ["x86_64-unknown-linux-gnu", "thumbv7em-none-eabihf"]

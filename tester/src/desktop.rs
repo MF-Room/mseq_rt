@@ -1,4 +1,5 @@
-//! The same app, run by desktop mseq: what the board must play.
+//! The same app, run by desktop mseq: what the board must play. It runs as mseq_app's desktop
+//! runner runs an app, through `Hosted`, and tells when mseq has initialized it.
 
 use std::fs;
 use std::path::PathBuf;
@@ -7,7 +8,9 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use demo::Demo;
 use mseq::{Conductor, Context, Ignore, Instruction, MidiInParam, MidiMessage};
+use mseq_app::{CACHE_BYTES, Hosted, Mode, Platform, STORE_BYTES};
 use objshelf::ObjShelf;
 use objshelf::backend::fs::{FsBackend, FsConfig};
 
@@ -28,17 +31,19 @@ impl Desktop {
         let input = midi::input_index(input)?;
         let store = std::env::temp_dir().join(format!("mseq-tester-{}", std::process::id()));
         let _ = fs::remove_dir_all(&store);
+        // The size of the board's store.
         let config = FsConfig {
             dir: store.clone(),
-            capacity: 1 << 20,
+            capacity: STORE_BYTES,
             direct_io: false,
         };
-        let shelf = ObjShelf::<FsBackend>::mount(config, 64 * 1024, || {})
+        let shelf = ObjShelf::<FsBackend>::mount(config, CACHE_BYTES, || {})
             .map_err(|e| anyhow!("Desktop store: {e:?}"))?;
         // The store is thrown away: its changes need no flush.
+        let mode = if slave { Mode::Slave } else { Mode::Master };
         let (ready, initialized) = mpsc::channel();
         let app = Initialized {
-            app: user::App::new(shelf, || {}, !slave, 0),
+            app: Hosted::<Demo, FsBackend>::new(shelf, Platform::new(|| {}, mode, 0)),
             ready: Some(ready),
         };
         let input = MidiInParam {

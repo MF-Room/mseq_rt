@@ -1,18 +1,12 @@
-//! The sequencer's run loop: the conductor, its context and the MIDI controller, driven as mseq's
-//! desktop `run_master` and `run_slave` drive them.
+//! The sequencer's run loop: the app (a `Conductor`), its context and the MIDI controller, driven
+//! as mseq's desktop `run_master` and `run_slave` drive them.
 
 use log::{debug, info};
 use mseq_core::{Conductor, Context, InputQueue, MidiController, MidiMessage};
 
-use crate::midi::output::MidiOut;
-use crate::rtc_clock::Timestamp;
-
-/// Whether the sequencer makes its own clock or follows MIDI IN 1's.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Mode {
-    Master,
-    Slave,
-}
+use crate::Mode;
+use crate::board::midi::output::MidiOut;
+use crate::board::rtc_clock::Timestamp;
 
 /// What a call that can tick the sequencer did.
 #[derive(Clone, Copy, PartialEq, Eq)]

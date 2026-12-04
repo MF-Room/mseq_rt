@@ -1,4 +1,4 @@
-//! Hardware-in-the-loop tests of mseq_embedded.
+//! Hardware-in-the-loop tests of mseq_app's board kernel.
 //!
 //! The tester drives the board's MIDI IN 1 and captures its MIDI OUT through the host's MIDI
 //! interface. It also runs the board's app through desktop mseq, on virtual ports, and feeds both

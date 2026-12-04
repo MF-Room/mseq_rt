@@ -4,7 +4,7 @@ version = "0.1.0"
 authors = ["Julien Eudine <julien@eudine.fr>", "Marius Debussche <marius.debussche@gmail.com>"]
 edition = "2024"
 publish = false
-description = "Hardware-in-the-loop tests of mseq_embedded: plays the board against desktop mseq running the same app."
+description = "Hardware-in-the-loop tests of mseq_app's board kernel: plays the board against desktop mseq running the same app."
 
 [dependencies]
 anyhow = "1.0.105"
@@ -12,4 +12,5 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 midir = "0.11.2"
 mseq = "5.1.0"
 objshelf = { version = "0.1.0", features = ["fs"] }
-user = { path = "../user" }
+demo = { path = "../demo" }
+mseq_app = { path = ".." }

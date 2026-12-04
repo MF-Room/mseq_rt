@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Hardware-in-the-loop tests: the board, flashed through the STLink, against desktop mseq running
-# the same app, through the host's MIDI interface (see `tester/`).
+# Hardware-in-the-loop tests: the board, flashed through the STLink with the demo, against desktop
+# mseq running the same app, through the host's MIDI interface (see `tester/`).
 #
 # Usage: scripts/hil.sh [master|slave|store]...   (all three by default)
 #
@@ -15,12 +15,13 @@ if [[ $# -eq 0 ]]; then
 fi
 mkdir -p target/hil
 
-# The firmware in `mode`, master or slave, whatever the switch says.
+# The demo's firmware in `mode`, master or slave, whatever the switch says.
 firmware() {
     local mode=$1
-    MODE=$mode LOG_LEVEL=${LOG_LEVEL:-info} cargo build -p kernel --release >&2
-    cp target/thumbv7em-none-eabihf/release/kernel "target/hil/kernel-$mode"
-    echo "target/hil/kernel-$mode"
+    (cd demo && MODE=$mode LOG_LEVEL=${LOG_LEVEL:-info} \
+        cargo build --target thumbv7em-none-eabihf --profile board) >&2
+    cp demo/target/thumbv7em-none-eabihf/board/demo "target/hil/demo-$mode"
+    echo "target/hil/demo-$mode"
 }
 
 (cd tester && cargo build --release)

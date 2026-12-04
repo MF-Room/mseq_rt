@@ -1,13 +1,18 @@
-//! The screen's frame, which the app draws on: 128 × 64 pixels, 1 bit each.
+//! The screen's frame, on which the kernel draws the app's screen text: 128 × 64 pixels, 1 bit
+//! each.
 
 use core::convert::Infallible;
 
-use embedded_graphics_core::{
-    Pixel,
+use embedded_graphics::{
+    Drawable, Pixel,
     draw_target::DrawTarget,
-    geometry::{OriginDimensions, Size},
+    geometry::{OriginDimensions, Point, Size},
+    mono_font::{MonoTextStyle, ascii::FONT_6X10},
     pixelcolor::BinaryColor,
+    text::{Baseline, Text},
 };
+
+use crate::text_lines;
 
 const WIDTH: usize = 128;
 const HEIGHT: usize = 64;
@@ -19,10 +24,25 @@ pub struct Canvas {
     pages: [u8; WIDTH * HEIGHT / 8],
 }
 
+/// The height of a line of text: the font's.
+const LINE_HEIGHT: i32 = 10;
+
 impl Canvas {
     pub const fn new() -> Self {
         Self {
             pages: [0; WIDTH * HEIGHT / 8],
+        }
+    }
+
+    /// Draws the app's screen text, alone: the lines that the screen shows (see
+    /// [`crate::text_lines`]), one under the other, in the 6 × 10 font. Its characters are
+    /// ASCII's: others show as `?`.
+    pub fn draw_text(&mut self, text: &str) {
+        let Ok(()) = self.clear(BinaryColor::Off);
+        let style = MonoTextStyle::new(&FONT_6X10, BinaryColor::On);
+        for (row, line) in (0..).zip(text_lines(text)) {
+            let origin = Point::new(0, LINE_HEIGHT * row);
+            let Ok(_) = Text::with_baseline(line, origin, style, Baseline::Top).draw(self);
         }
     }
 }

@@ -1,9 +1,11 @@
-//! # Kernel
+//! The MSeq board's kernel: runs an app on the board (STM32F413CHU6, 25 MHz HSE crystal,
+//! 32.768 kHz LSE crystal), as the desktop runner runs it on desktop mseq: the same steps of
+//! mseq_core in the same order, in master mode (`run_master`) or in slave mode (`run_slave`), with
+//! the app's store on the NOR flash and its screen text drawn for the OLED.
 //!
-//! RTIC firmware of the MSeq PCB (STM32F413CHU6, 25 MHz HSE crystal, 32.768 kHz LSE crystal). It
-//! runs the app of the `user` crate, an mseq_core `Conductor`, as mseq's desktop platform layer
-//! runs one: the same steps in the same order, in master mode (`run_master`) or in slave mode
-//! (`run_slave`).
+//! Built for the board's target only. The app's firmware names the app with [`run!`](crate::run),
+//! and the kernel brings the rest: the RTIC tasks below, the allocator, the logger (RTT) and the
+//! panic handler.
 //!
 //! ## Tasks
 //!
@@ -13,13 +15,13 @@
 //! | `midi2` | 4 | USART2 | MIDI IN 2: parses the bytes into messages and queues them |
 //! | `master_clock` | 3 | RTC_WKUP | Master mode: ticks the sequencer |
 //! | `slave_transport` | 3 | async | Slave mode: applies MIDI IN 1's transport, ticks on its Clock, measures its BPM, and clears it 500 ms after its last Clock |
-//! | `handle_input` | 2 | async | Hands the conductor the channel messages of both inputs |
+//! | `handle_input` | 2 | async | Hands the app the channel messages of both inputs |
 //! | `flush` | 1 | DMA1_STREAM1 | Writes the store's changes to the NOR flash. A spare interrupt: no DMA is used |
-//! | `screen` | 1 | async | Redraws the screen's canvas when the app's view changes |
-//! | `shutdown` | 1 | async | Once the conductor quit: flushes the store, lets MIDI OUT drain, and halts |
+//! | `screen` | 1 | async | Redraws the screen's canvas when the app's screen text changes |
+//! | `shutdown` | 1 | async | Once the app quit: flushes the store, lets MIDI OUT drain, and halts |
 //! | `idle` | 0 | | Busy loop keeping the debug interface alive |
 //!
-//! The conductor, its context and the MIDI controller are one resource, `seq`, as the desktop
+//! The app, its store, its context and the MIDI controller are one resource, `seq`, as the desktop
 //! keeps them behind one lock. Its ceiling is 3: the MIDI interrupts share nothing with the app,
 //! so it can never delay them.
 //!
@@ -51,14 +53,11 @@
 //!               └─► midi1 (priority 4): OutPort::on_interrupt, one byte per TXE interrupt
 //! ```
 
-#![no_main]
-#![no_std]
-
-extern crate alloc;
-
 mod canvas;
+mod driver;
 mod exit;
 mod heap;
+mod hosting;
 mod midi;
 mod rtc_clock;
 mod rtt_logger;
@@ -67,8 +66,30 @@ mod shelf;
 
 use panic_rtt_target as _;
 
-/// The app of the `user` crate, on the board's store.
-pub type App = user::App<shelf::Backend>;
+/// Runs the app `$app`, a type that implements [`App`](crate::App) for any backend, on the board:
+/// in place of `main`, in a `no_std`, `no_main` binary. See [the crate's docs](crate#an-app).
+///
+/// The app must be `Send` and `'static`, as on the desktop.
+#[macro_export]
+macro_rules! run {
+    ($app:ty) => {
+        /// What the kernel calls, by this name, to build the app.
+        #[unsafe(no_mangle)]
+        fn __mseq_app_new(
+            store: $crate::board::__private::Shelf,
+            platform: $crate::Platform,
+        ) -> $crate::board::__private::BoardApp {
+            $crate::board::__private::host::<$app>(store, platform)
+        }
+    };
+}
+
+/// For [`run!`] only.
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::board::hosting::{BoardApp, DynApp, host};
+    pub use crate::board::shelf::Shelf;
+}
 
 #[rtic::app(
     device = stm32f4xx_hal::pac,
@@ -76,7 +97,6 @@ pub type App = user::App<shelf::Backend>;
     dispatchers = [ADC, DMA1_STREAM0, DMA2_STREAM5],
 )]
 mod app {
-    use embedded_graphics_core::{draw_target::DrawTarget, pixelcolor::BinaryColor};
     use log::info;
     use mseq_core::{InputQueue, MidiMessage};
     use rand_core::RngCore;
@@ -92,16 +112,18 @@ mod app {
         serial::{Rx, Serial},
     };
 
-    use crate::canvas::Canvas;
-    use crate::midi::input::{
+    use crate::board::canvas::Canvas;
+    use crate::board::hosting::{self, BoardApp};
+    use crate::board::midi::input::{
         INPUT_CAPACITY, InPort, InputReceiver, TRANSPORT_CAPACITY, TransportReceiver,
     };
-    use crate::midi::output::{self, MidiOut, OutPort, OutQueue};
-    use crate::midi::{self, MIDI_IN_1, MIDI_IN_2};
-    use crate::rtc_clock::{self, MasterClock, Timestamp};
-    use crate::rtt_logger::{LOG_LEVEL, RttLogger};
-    use crate::sequencer::{Mode, Sequencer, Step};
-    use crate::{App, exit, heap, shelf};
+    use crate::board::midi::output::{self, MidiOut, OutPort, OutQueue};
+    use crate::board::midi::{self, MIDI_IN_1, MIDI_IN_2};
+    use crate::board::rtc_clock::{self, MasterClock, Timestamp};
+    use crate::board::rtt_logger::{LOG_LEVEL, RttLogger};
+    use crate::board::sequencer::{Sequencer, Step};
+    use crate::board::{exit, heap, shelf};
+    use crate::{Mode, Platform};
 
     // SysTick at 100 Hz, for the timeout of `slave_transport` and the screen's refresh, which
     // 10 ms suit. The sequencer's clock runs off the RTC.
@@ -115,7 +137,7 @@ mod app {
     const CLOCK_TIMEOUT: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_millis(500);
 
-    /// How often the screen task checks the view for a change.
+    /// How often the screen task checks the app's screen for a change.
     const SCREEN_PERIOD: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_millis(50);
 
@@ -132,7 +154,7 @@ mod app {
 
     #[shared]
     struct Shared {
-        seq: Sequencer<App>,
+        seq: Sequencer<BoardApp>,
     }
 
     #[local]
@@ -201,10 +223,10 @@ mod app {
             &mut delay,
             request_flush,
         );
-        let app = App::new(shelf, request_flush, mode == Mode::Master, seed);
+        let app = hosting::new_app(shelf, Platform::new(request_flush, mode, seed));
         let seq = Sequencer::new(app, MidiOut::new(out_producer), mode);
 
-        // The clock, last: the conductor's `init` may have set the BPM.
+        // The clock, last: the app's `init` may have set the BPM.
         let mut rtc = rtc_clock::new(dp.RTC, &mut rcc, &mut dp.PWR);
         let (master, transport) = match mode {
             Mode::Master => {
@@ -276,7 +298,7 @@ mod app {
         cx.local.in2.on_interrupt();
     }
 
-    /// Master mode: one tick per RTC wakeup, at the conductor's BPM.
+    /// Master mode: one tick per RTC wakeup, at the app's BPM.
     #[task(binds = RTC_WKUP, priority = 3, local = [master], shared = [seq])]
     fn master_clock(mut cx: master_clock::Context) {
         let Some(clock) = cx.local.master.as_mut() else {
@@ -333,8 +355,8 @@ mod app {
         }
     }
 
-    /// Hands the conductor the channel messages of both inputs: what each input queued by the
-    /// time this runs, in one batch, as the desktop takes an input's whole queue.
+    /// Hands the app the channel messages of both inputs: what each input queued by the time this
+    /// runs, in one batch, as the desktop takes an input's whole queue.
     #[task(priority = 2, shared = [seq])]
     async fn handle_input(mut cx: handle_input::Context, mut inputs: InputReceiver) {
         // A message of another input, which ended the last batch.
@@ -365,26 +387,25 @@ mod app {
         shelf::flush(&mut cx.shared.seq);
     }
 
-    /// Redraws the canvas when the app's view changes. The view is taken under the lock, and
+    /// Redraws the canvas when the app's screen text changes. The text is taken under the lock, and
     /// drawn outside of it.
     #[task(priority = 1, local = [canvas: Canvas = Canvas::new()], shared = [seq])]
     async fn screen(mut cx: screen::Context) {
         let mut shown = None;
         let mut next = Mono::now();
         loop {
-            let view = cx.shared.seq.lock(|seq| seq.app().view(seq.context()));
-            if shown.as_ref() != Some(&view) {
-                let Ok(()) = cx.local.canvas.clear(BinaryColor::Off);
-                view.draw(cx.local.canvas);
+            let text = cx.shared.seq.lock(|seq| seq.app().screen(seq.context()));
+            if shown.as_ref() != Some(&text) {
+                cx.local.canvas.draw_text(&text);
                 // No screen driver yet: the canvas holds what it will send.
-                shown = Some(view);
+                shown = Some(text);
             }
             next += SCREEN_PERIOD;
             Mono::delay_until(next).await;
         }
     }
 
-    /// Once the conductor quit, as the desktop returns from `run`: writes the store's changes,
+    /// Once the app quit, as the desktop returns from `run`: writes the store's changes,
     /// which a power cut would lose, waits until MIDI OUT has sent the closing messages, then a
     /// tick period, as the desktop does after `finish`, and halts.
     #[task(priority = 1, shared = [seq])]

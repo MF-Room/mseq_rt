@@ -1,16 +1,144 @@
-# MSeq Embedded
+# mseq_app
 
-Firmware of the MSeq PCB (STM32F413CHU6). It runs a MIDI sequencer built on
-[mseq_core](https://crates.io/crates/mseq_core), the app of the `user` crate, as desktop
-[mseq](https://crates.io/crates/mseq) runs one: the same steps in the same order, in master mode
-(its own clock) or in slave mode (MIDI IN 1's clock).
+Write an [mseq](https://crates.io/crates/mseq) app once, and run it on the desktop or on the MSeq
+board, the MIDI sequencer PCB of [mseq_pcb](https://github.com/MF-Room/mseq_pcb) (STM32F413CHU6).
+
+An app implements one trait, `App`: what plays, on [mseq_core](https://crates.io/crates/mseq_core)'s
+steps, as a desktop mseq `Conductor` does, plus what its screen shows, as text. Its store, an
+[objshelf](https://crates.io/crates/objshelf) store, belongs to the platform, which passes it to
+each call and writes its changes in the background.
+
+Both platforms run the app the same way: the same steps of mseq_core in the same order, in master
+mode (its own clock) or in slave mode (an input's clock), the same store size, its changes written
+in the background, the same screen. The crate builds the platform of its target:
+
+| | Desktop | MSeq board |
+|---|---|---|
+| Runs the app | `desktop::run`, on desktop mseq | the kernel, `board`, on RTIC |
+| Target | any with an operating system | `thumbv7em-none-eabihf` (`target_os = "none"`), `no_std` |
+| The store | a directory | the NOR flash |
+| The screen | printed in the terminal | the OLED |
+| MIDI | the ports of the operating system | MIDI IN 1 and 2, MIDI OUT |
 
 ## TODO
-* Screen: an SSD1309 driver. The `screen` task already redraws the canvas when the app's view
-  changes; only sending it to the screen is missing.
-* Port [julien_seq](https://github.com/MF-Room/julien_seq) onto the board.
+* Screen: an SSD1309 driver. The board's `screen` task already draws the app's screen text on the
+  canvas when it changes; only sending it to the screen is missing.
+* Port [julien_seq](https://github.com/MF-Room/julien_seq) onto mseq_app, and so onto the board.
 
-## Hardware
+## The contract
+
+```rust
+pub trait App<B: Backend> {
+    /// Builds the app, before `init`. It can read its store already.
+    fn new(store: &mut ObjShelf<B>, platform: Platform) -> Self;
+
+    // What plays: desktop mseq's `Conductor` methods, with the store.
+    fn init(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
+    fn update(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
+    fn handle_input(&mut self, input_id: usize, input: MidiMessage, context: &Context,
+                    store: &mut ObjShelf<B>) -> Vec<Instruction> { vec![] }
+    fn context_changed(&mut self, context: &Context, store: &mut ObjShelf<B>) {}
+
+    /// What the screen shows: 6 lines of 21 characters, the rest cut off.
+    fn screen(&self, context: &Context) -> String { String::new() }
+}
+
+pub struct Platform {
+    pub flush: fn(),  // has the store's changes written, in the background
+    pub mode: Mode,   // Master or Slave
+    pub seed: u64,    // random
+}
+```
+
+`B` is the store's backend: implement `App` for any `B`, and the same app runs on both platforms.
+The platforms run it through `Hosted`, the app with its store, which is the `Conductor` they drive.
+
+The crate re-exports mseq_core and objshelf, so that the app and the platforms agree on their
+versions.
+
+## An app
+
+An app is one crate, for both targets:
+
+```text
+my_seq/
+  Cargo.toml           mseq_app, and the board's profile
+  .cargo/config.toml   the board's linker settings and runner, and the `cargo board` alias
+  src/lib.rs           the app (no_std): implements `App`
+  src/main.rs          desktop::run::<MySeq>(…) on the desktop, run!(MySeq) on the board
+```
+
+Its `main.rs`:
+
+```rust
+#![cfg_attr(target_os = "none", no_std, no_main)]
+
+#[cfg(target_os = "none")]
+mseq_app::run!(my_seq::MySeq);
+
+#[cfg(not(target_os = "none"))]
+fn main() -> Result<(), mseq_app::desktop::Error> {
+    use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
+    let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
+    let config = Config { store: "store".into(), show_screen: true };
+    desktop::run::<my_seq::MySeq>(config, None, vec![input])
+}
+```
+
+`cargo run` runs it on the desktop, and `cargo board` on the board. The dependency on mseq_app is
+the same for both: it builds the desktop runner for the host and the kernel for the board. The rest
+is for the board, and in the app because cargo never takes it from a dependency:
+
+* **Linking and running:** a `[target.thumbv7em-none-eabihf]` section of `.cargo/config.toml`, which
+  applies to the board only, links with flip-link and `-Tlink.x` (mseq_app provides `memory.x`),
+  and runs with `probe-rs run --chip STM32F413CHUx`.
+* **Profile:** a `board` profile, from `release` with LTO and `opt-level = 2`. The `cargo board`
+  alias is `run --target thumbv7em-none-eabihf --profile board`.
+
+[`demo/Cargo.toml`](demo/Cargo.toml) and [`demo/.cargo/config.toml`](demo/.cargo/config.toml) have
+all of it.
+
+On the board, `run!` defines the function that the kernel calls to build the app: the kernel is
+compiled before the app, so it holds the app, with its store, behind `dyn`. The app must be `Send`
+and `'static`, on both platforms.
+
+## The demo
+
+[`demo/`](demo) plays a track from its store, in a key also kept there. CC 20 moves the key up a
+semitone and saves it, CC 21 reads both from the store again, and CC 108 quits. The notes received
+on either input are sent on, a minor third up. Its screen shows the mode, the tempo, the beat and
+the key:
+
+```text
+┌─────────────────────┐
+│mseq demo  Master    │
+│120 BPM              │
+│Beat 5               │
+│Key E  Playing       │
+│                     │
+│                     │
+└─────────────────────┘
+```
+
+* On the desktop: `cd demo && cargo run -- [<out port> <in port>]`, with its store in
+  `demo/target/store` and its screen in the terminal.
+* On the board: `cd demo && cargo board`, or the `make` targets below.
+
+## On the desktop
+
+`desktop::run(config, out_port, midi_in)` does on the desktop what the board does:
+
+* **Inputs:** `handle_input` gets the inputs' ids in the order of `midi_in`. An input marked `slave`
+  is the clock source, and the mode is then slave.
+* **The store:** the directory `config.store`, of the board's size and RAM budget. A thread writes
+  its changes when the app flushes, while the app keeps running, and once more when the run ends.
+* **The screen:** with `config.show_screen`, the app's text is printed in a box of the board's size
+  whenever it changes, redrawn in place in a terminal.
+* **Seed:** random, from the operating system.
+
+## On the board
+
+### Hardware
 
 | Function | Pins | Peripheral |
 |---|---|---|
@@ -27,7 +155,7 @@ Firmware of the MSeq PCB (STM32F413CHU6). It runs a MIDI sequencer built on
 Clocks: the 25 MHz HSE crystal makes the 96 MHz system clock (and the 48 MHz of the RNG), and the
 32.768 kHz LSE crystal drives the RTC, the sequencer's time base.
 
-## Development Tools
+### Development tools
 * probe-rs, with an STLink on the SWD header
 * flip-link
 * Rust stable with the `thumbv7em-none-eabihf` target (`rustup target add thumbv7em-none-eabihf`
@@ -35,13 +163,14 @@ Clocks: the 25 MHz HSE crystal makes the 96 MHz system clock (and the 48 MHz of 
 * Arm GNU Toolchain (arm-none-eabi-gdb) for `make gdb`
 * stm32flash and cargo-binutils for `make program`
 
-## Usage
+### Usage
 
 ```bash
-make flash    # flash only
-make rtt      # flash, then show the RTT log
-make size     # sections of the firmware
-make lint     # rustfmt and clippy, on the firmware and the tester
+make flash    # flash the demo only
+make rtt      # flash the demo, then show the RTT log
+make size     # sections of the demo's firmware
+make lint     # rustfmt and clippy: mseq_app for both targets, the demo for both, the tester
+make test     # the desktop runner's tests
 make hil      # hardware-in-the-loop tests, see below
 ```
 
@@ -56,46 +185,27 @@ Flash through the USB-C port, without a probe: hold BOOT, press RESET, release B
 `make program SERIAL=/dev/ttyUSB0` (`/dev/cu.usbserial-*` on macOS). After a probe-rs session,
 power-cycle the board first.
 
-## The app
+### The app on the board
 
-The kernel knows no track type: it runs `user::App`, which can play any mseq_core `Track`,
-including its own. The kernel calls these, which another app (julien_seq) provides the same way:
+The kernel runs any app that implements `App` for any store backend, as the desktop does. On the
+board:
 
-```rust
-impl<B: objshelf::backend::Backend> App<B> {
-    /// Takes the mounted store, and loads from it whenever it likes (here or at runtime).
-    /// `flush` has the kernel write the store's changes; it is also objshelf's `on_full`.
-    pub fn new(shelf: ObjShelf<B>, flush: fn(), is_master: bool, seed: u64) -> Self;
-    /// The store, for the kernel's flush.
-    pub fn shelf(&mut self) -> &mut ObjShelf<B>;
-    /// What the screen shows: a cheap snapshot, taken under the sequencer's lock.
-    pub fn view(&self, context: &Context) -> View;
-}
-impl<B: Backend> Conductor for App<B> { /* init, update, handle_input, context_changed */ }
-impl View {
-    /// Draws on the 128 × 64 canvas, outside any lock.
-    pub fn draw(&self, canvas: &mut impl DrawTarget<Color = BinaryColor, Error = Infallible>);
-}
-```
-
-* `App` is generic over the store's backend: the kernel runs it on the NOR flash, and desktop mseq
-  can run it on objshelf's file system backend (the tester does).
-* `Conductor::handle_input` gets input id 0 for MIDI IN 1 and 1 for MIDI IN 2. In slave mode, MIDI
+* **Inputs:** `handle_input` gets input id 0 for MIDI IN 1 and 1 for MIDI IN 2. In slave mode, MIDI
   IN 1 is the clock source: its Clock, Start, Stop and Continue drive the sequencer. Transport on
   MIDI IN 2, and on both inputs in master mode, is dropped, as the desktop drops it from an input
   that is not the clock source.
-* `seed` is random, from the hardware RNG, as the desktop's `rand::rng()` is.
+* **Mode:** SW3, or `MODE` at build time.
+* **Seed:** random, from the hardware RNG, as the desktop's is from the operating system.
+* **Screen:** the `screen` task takes the app's screen text every 50 ms, under the lock, and draws
+  it on the 128 × 64 canvas when it changes, in a 6 × 10 font: 6 lines of 21 characters.
 
-The demo in `user/` plays a track from the store, in a key also kept there. CC 20 moves the key up
-a semitone and saves it, CC 21 reads both from the store again, and CC 108 quits. The notes
-received on either input are sent on, a minor third up.
-
-## The store
+### The store
 
 The store is an [objshelf](https://crates.io/crates/objshelf) store, on the first 256 KiB (64
 sectors) of the NOR flash.
 
-* **At boot,** the kernel mounts it, in about 0.25 s, and hands it to the app.
+* **At boot,** the kernel mounts it, in about 0.25 s, and keeps it with the app, which gets it in
+  each call.
 * **The app** reads and writes its objects whenever it likes, through the objshelf API. Objects
   are cached in RAM, within a 32 KiB budget.
 * **Writing to the flash:**
@@ -105,7 +215,7 @@ sectors) of the NOR flash.
     briefly and writes outside of it, so the clock keeps running meanwhile.
   * The kernel also flushes once more before it halts.
 
-## Tasks
+### Tasks
 
 | Task | Priority | Kind | Description |
 |---|---|---|---|
@@ -115,13 +225,13 @@ sectors) of the NOR flash.
 | `slave_transport` | 3 | async | Slave mode: applies MIDI IN 1's transport, ticks on its Clock, measures its BPM |
 | `handle_input` | 2 | async | Hands the app the channel messages of both inputs |
 | `flush` | 1 | spare interrupt | Writes the store's changes to the NOR flash |
-| `screen` | 1 | async | Redraws the screen's canvas when the app's view changes |
+| `screen` | 1 | async | Redraws the screen's canvas when the app's screen text changes |
 | `shutdown` | 1 | async | Once the app quit: flushes the store, lets MIDI OUT drain, and halts |
 
-The app, its context and the MIDI controller are one resource, as the desktop keeps them behind
-one lock. More in [`kernel/src/main.rs`](kernel/src/main.rs).
+The app, its store, its context and the MIDI controller are one resource, as the desktop keeps them
+behind one lock. More in [`src/board/mod.rs`](src/board/mod.rs).
 
-## Against desktop mseq
+### Against desktop mseq
 
 The board runs mseq_core through the steps of the desktop's `run_master` and `run_slave`, so they
 play the same, tick for tick (`make hil` checks it). The differences:
@@ -138,8 +248,11 @@ play the same, tick for tick (`make hil` checks it). The differences:
 
 ## Tests
 
-`make hil` (or `scripts/hil.sh [master|slave|store]...`) runs the board against desktop mseq
-running the same app, through [`tester/`](tester), a host tool. Logs and captures go to
+`cargo test` (or `make test`) tests the desktop runner, without MIDI ports: its conductor is driven
+through mseq_core's run loop.
+
+`make hil` (or `scripts/hil.sh [master|slave|store]...`) runs the demo on the board against desktop
+mseq running it too, through [`tester/`](tester), a host tool. Logs and captures go to
 `target/hil/`.
 
 * **master:** both play on their own clocks, echo the same notes, then quit.
@@ -173,3 +286,7 @@ Requirements:
   session lacks it.
 
 MIDI IN 2 is only built, not tested: the tests need it wired to a second host output.
+
+## License
+
+LGPL-2.1-only, as mseq.
