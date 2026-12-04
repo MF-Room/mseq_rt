@@ -1,7 +1,6 @@
 //! What the platforms use to host an app: an app needs none of this.
 //!
-//! The crate has two platforms, the board's kernel and the desktop runner. The repository's tester
-//! is a third, which runs the demo on desktop mseq its own way. Each:
+//! The crate has two platforms, the board's kernel and the desktop runner. Each:
 //!
 //! 1. mounts the app's store, of [`STORE_BYTES`](crate::STORE_BYTES) with a cache of
 //!    [`CACHE_BYTES`](crate::CACHE_BYTES);
@@ -9,6 +8,9 @@
 //!    the app;
 //! 3. drives the [`Hosted`], a `Conductor`, through mseq_core's steps;
 //! 4. writes the store's changes when the app asks, and shows its screen.
+//!
+//! The repository's tester also uses it: its desktop side runs the demo on desktop mseq without
+//! `desktop::run`, so that it knows when mseq has opened its MIDI ports.
 
 mod hosted;
 
