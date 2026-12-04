@@ -17,7 +17,7 @@
 //! - **On the MSeq board,** the kernel, `board`, runs it, with its store on the NOR flash and its
 //!   screen on the OLED.
 //!
-//! Both run it through [`Hosted`], the app with its store. The crate builds the platform of its
+//! Both run it through [`platform::Hosted`], the app with its store. The crate builds the platform of its
 //! target: the kernel for the board's, `thumbv7em-none-eabihf` (`target_os = "none"`), where the
 //! crate is `no_std` (with `alloc`), and the desktop runner for any other. It re-exports
 //! [`mseq_core`] and [`objshelf`], so that the app and the platforms use the same versions of the
@@ -92,21 +92,20 @@ extern crate alloc;
 pub mod board;
 #[cfg(not(target_os = "none"))]
 pub mod desktop;
-mod hosted;
-mod platform;
+pub mod platform;
 mod text;
 
 pub use mseq_core;
 pub use objshelf;
 
-pub use hosted::Hosted;
-pub use platform::{Mode, Platform, flush, mode, seed};
 pub use text::{TEXT_COLUMNS, TEXT_LINES, text_lines};
 
 use alloc::{string::String, vec, vec::Vec};
 
 use mseq_core::{Context, Instruction, MidiMessage};
 use objshelf::{ObjShelf, backend::Backend};
+
+use platform::Platform;
 
 /// Bytes of the app's store: on the board, the first 64 sectors of the NOR flash. The desktop runner
 /// gives its store the same size, so that an app that fits on the desktop fits on the board.
@@ -115,6 +114,41 @@ pub const STORE_BYTES: usize = 64 * 4096;
 /// About how many bytes of RAM the store's cached objects take: objshelf's RAM budget, the same on
 /// both platforms.
 pub const CACHE_BYTES: usize = 32 * 1024;
+
+/// Whether the sequencer makes its own clock, or follows an external one: see [`mode`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    /// The sequencer makes its own clock and transport.
+    Master,
+    /// The sequencer follows the clock and transport of its clock source: MIDI IN 1 on the board,
+    /// the input marked `slave` on the desktop. The tempo is then the source's: see
+    /// [`Context::get_bpm`].
+    Slave,
+}
+
+/// Asks the platform to write the store's changes, later, in the background. Cheap, and callable
+/// from any of the app's methods, `new` included. objshelf also asks for it when the changes not
+/// written yet fill its cache.
+///
+/// `flush`, [`mode`] and [`seed`] give what the platform set when it built the app, for the whole
+/// run. Before that, as in a test that builds an app itself, `flush` does nothing, the mode is
+/// [`Mode::Master`] and the seed 0.
+pub fn flush() {
+    (Platform::current().flush)()
+}
+
+/// Whether the sequencer makes its own clock: on the board, switch SW3 (or `MODE` at build time);
+/// on the desktop, whether an input is marked `slave`. Read once, at startup: it changes on the
+/// next run only.
+pub fn mode() -> Mode {
+    Platform::current().mode
+}
+
+/// A random number, the same for the whole run, for the app to seed its own generator: from the
+/// hardware RNG on the board, from the operating system on the desktop.
+pub fn seed() -> u64 {
+    Platform::current().seed
+}
 
 /// An app: what plays, and what its screen shows.
 ///

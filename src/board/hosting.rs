@@ -6,7 +6,8 @@
 
 use alloc::{boxed::Box, string::String, vec::Vec};
 
-use crate::{App, Hosted, Platform};
+use crate::App;
+use crate::platform::{Hosted, Platform};
 use mseq_core::{Conductor, Context, Instruction, MidiMessage};
 
 use crate::board::shelf::{Backend, Shelf};

@@ -5,7 +5,8 @@ use alloc::{string::String, vec::Vec};
 use mseq_core::{Conductor, Context, Instruction, MidiMessage};
 use objshelf::{ObjShelf, backend::Backend};
 
-use crate::{App, Platform};
+use super::Platform;
+use crate::App;
 
 /// An app with its store: the [`Conductor`] that a platform runs, passing the store to each of the
 /// app's calls.

@@ -51,9 +51,10 @@ pub fn seed() -> u64;    // random, to seed the app's own generator
 ```
 
 `B` is the store's backend: implement `App` for any `B`, and the same app runs on both platforms.
-The platforms run it through `Hosted`, the app with its store, which is the `Conductor` they drive.
-`Hosted::new` also sets what `flush`, `mode` and `seed` give: an app built without it, as in a unit
-test, gets no flush, master mode and seed 0.
+The platforms run it with `mseq_app::platform`, which an app doesn't need: `Hosted`, the app with
+its store, is the `Conductor` they drive, and `Hosted::new` sets what `flush`, `mode` and `seed`
+give, from a `Platform`. An app built without it, as in a unit test, gets no flush, master mode and
+seed 0.
 
 The crate re-exports mseq_core and objshelf, so that the app and the platforms agree on their
 versions.
