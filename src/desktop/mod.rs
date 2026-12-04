@@ -5,7 +5,7 @@
 //!
 //! - **The store** is a directory, mounted with the board's size ([`STORE_BYTES`]) and RAM budget
 //!   ([`CACHE_BYTES`]), and passed to each of the app's calls.
-//! - **Its changes** are written by a thread of their own when the app calls [`Platform::flush`],
+//! - **Its changes** are written by a thread of their own when the app calls [`flush`](crate::flush),
 //!   while the app keeps running: an object being written reads as busy, as on the board. What is
 //!   left is written when the run ends, as the board does before it halts.
 //! - **The screen** is printed in the terminal whenever it changes, as the board shows it (see
@@ -15,12 +15,12 @@
 //! # Example
 //!
 //! ```no_run
-//! # use mseq_app::{App, Platform};
+//! # use mseq_app::App;
 //! # use mseq_app::mseq_core::{Context, Instruction};
 //! # use mseq_app::objshelf::{ObjShelf, backend::Backend};
 //! # struct MyApp;
 //! # impl<B: Backend> App<B> for MyApp {
-//! #     fn new(_: &mut ObjShelf<B>, _: Platform) -> Self { MyApp }
+//! #     fn new(_: &mut ObjShelf<B>) -> Self { MyApp }
 //! #     fn init(&mut self, _: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> { vec![] }
 //! #     fn update(&mut self, _: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> { vec![] }
 //! # }
@@ -67,8 +67,9 @@ pub struct Config {
 /// Why [`run`] failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Another run is going on in this process: there can be one at a time, as the app's
-    /// [`Platform::flush`] is a plain function.
+    /// Another run is going on in this process: there can be one at a time, as what the platform
+    /// gives the app ([`flush`](crate::flush), [`mode`](crate::mode), [`seed`](crate::seed)) is
+    /// the process's.
     #[error("Another app is running in this process")]
     Running,
     /// The store could not be mounted: its directory is used by another run, or holds something
@@ -109,7 +110,7 @@ fn mode(midi_in: &[MidiInParam]) -> Mode {
 /// The flush thread of the run going on, if any: where [`request_flush`] asks it to write the store.
 static FLUSH: Mutex<Option<Sender<()>>> = Mutex::new(None);
 
-/// The app's [`Platform::flush`], and objshelf's `on_full`.
+/// The platform's [`flush`](crate::flush), and objshelf's `on_full`.
 fn request_flush() {
     if let Some(flush) = lock(&FLUSH).as_ref() {
         // Only fails once the run is over: nothing left to write to.

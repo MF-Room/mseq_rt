@@ -6,7 +6,8 @@ board, the MIDI sequencer PCB of [mseq_pcb](https://github.com/MF-Room/mseq_pcb)
 An app implements one trait, `App`: what plays, on [mseq_core](https://crates.io/crates/mseq_core)'s
 steps, as a desktop mseq `Conductor` does, plus what its screen shows, as text. Its store, an
 [objshelf](https://crates.io/crates/objshelf) store, belongs to the platform, which passes it to
-each call and writes its changes in the background.
+each call and writes its changes in the background when the app asks, with `flush`. The app also
+reads the mode, master or slave, with `mode`, and a random seed with `seed`.
 
 Both platforms run the app the same way: the same steps of mseq_core in the same order, in master
 mode (its own clock) or in slave mode (an input's clock), the same store size, its changes written
@@ -29,8 +30,8 @@ in the background, the same screen. The crate builds the platform of its target:
 
 ```rust
 pub trait App<B: Backend> {
-    /// Builds the app, before `init`. It can read its store already.
-    fn new(store: &mut ObjShelf<B>, platform: Platform) -> Self;
+    /// Builds the app, before `init`. It can read its store already, and the platform below.
+    fn new(store: &mut ObjShelf<B>) -> Self;
 
     // What plays: desktop mseq's `Conductor` methods, with the store.
     fn init(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
@@ -43,15 +44,16 @@ pub trait App<B: Backend> {
     fn screen(&self, context: &Context) -> String { String::new() }
 }
 
-pub struct Platform {
-    pub flush: fn(),  // has the store's changes written, in the background
-    pub mode: Mode,   // Master or Slave
-    pub seed: u64,    // random
-}
+// What the platform gives the app, for the whole run:
+pub fn flush();          // has the store's changes written, in the background
+pub fn mode() -> Mode;   // Master or Slave
+pub fn seed() -> u64;    // random, to seed the app's own generator
 ```
 
 `B` is the store's backend: implement `App` for any `B`, and the same app runs on both platforms.
 The platforms run it through `Hosted`, the app with its store, which is the `Conductor` they drive.
+`Hosted::new` also sets what `flush`, `mode` and `seed` give: an app built without it, as in a unit
+test, gets no flush, master mode and seed 0.
 
 The crate re-exports mseq_core and objshelf, so that the app and the platforms agree on their
 versions.
@@ -105,9 +107,9 @@ and `'static`, on both platforms.
 ## The demo
 
 [`demo/`](demo) plays a track from its store, in a key also kept there. CC 20 moves the key up a
-semitone and saves it, CC 21 reads both from the store again, and CC 108 quits. The notes received
-on either input are sent on, a minor third up. Its screen shows the mode, the tempo, the beat and
-the key:
+semitone and saves it, CC 22 moves it to another key at random (seeded with `seed`) and saves it,
+CC 21 reads both from the store again, and CC 108 quits. The notes received on either input are
+sent on, a minor third up. Its screen shows the mode (from `mode`), the tempo, the beat and the key:
 
 ```text
 ┌─────────────────────┐

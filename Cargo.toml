@@ -19,11 +19,15 @@ mseq_core = { version = "2.2.0", features = ["get-size"] }
 objshelf = "0.1.0"
 log = { version = "0.4.35", default-features = false }
 thiserror = { version = "2.0.21", default-features = false }
+# Keeps what the platform gives the app, for `flush`, `mode` and `seed`.
+critical-section = "1.2.0"
 
 # The desktop runner: runs an app on desktop mseq, with its store on the file system.
 [target.'cfg(not(target_os = "none"))'.dependencies]
 mseq = "5.1.0"
 objshelf = { version = "0.1.0", features = ["fs"] }
+# Its critical sections, on the host. The board's are cortex-m's.
+critical-section = { version = "1.2.0", features = ["std"] }
 
 # The kernel of the MSeq board, an STM32F413.
 [target.'cfg(target_os = "none")'.dependencies]

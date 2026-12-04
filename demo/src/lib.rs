@@ -4,10 +4,13 @@
 //! It plays a track from its store, in a key also kept there:
 //!
 //! - CC 20 moves the key up a semitone and saves it, so the next run plays in that key.
+//! - CC 22 moves the key to another one, at random, and saves it: the generator is seeded with
+//!   the platform's seed, so each run picks differently.
 //! - CC 21 reads the track and the key from the store again.
 //! - CC 108 quits.
 //!
-//! Notes from either input are sent on a minor third up, even while paused.
+//! Notes from either input are sent on a minor third up, even while paused. The screen shows the
+//! platform's mode, the tempo, the beat and the key.
 
 #![no_std]
 
@@ -19,7 +22,7 @@ use core::fmt::Debug;
 use log::{error, info, warn};
 use mseq_app::mseq_core::{Context, DeteTrack, Instruction, MidiMessage, MidiNote, Note, Track};
 use mseq_app::objshelf::{self, Handle, ObjShelf, Storable, backend::Backend};
-use mseq_app::{App, Mode, Platform};
+use mseq_app::{App, Mode};
 
 /// The names of the objects in the store.
 const TRACK: &str = "demo/track";
@@ -27,16 +30,17 @@ const KEY: &str = "demo/key";
 
 const CC_KEY_UP: u8 = 20;
 const CC_RELOAD: u8 = 21;
+const CC_RANDOM_KEY: u8 = 22;
 const CC_QUIT: u8 = 108;
 
 pub struct Demo {
-    flush: fn(),
-    mode: Mode,
     track: Handle<DeteTrack>,
     key: Handle<Note>,
     /// What plays: the stored track, transposed to the stored key.
     playing: DeteTrack,
     playing_key: Note,
+    /// The state of the generator that picks a random key.
+    random: u64,
     /// Asked for in `handle_input`, which can't change the context: done by the next `update`.
     quit: bool,
 }
@@ -47,17 +51,16 @@ where
 {
     /// Reads the track and the key from the store. On a blank store, the defaults are inserted,
     /// and the flush writes them: the next run reads them back.
-    fn new(store: &mut ObjShelf<B>, platform: Platform) -> Self {
+    fn new(store: &mut ObjShelf<B>) -> Self {
         let track = stored(store, TRACK, default_track);
         let key = stored(store, KEY, || Note::C);
-        (platform.flush)();
+        mseq_app::flush();
         let mut demo = Self {
-            flush: platform.flush,
-            mode: platform.mode,
             track,
             key,
             playing: DeteTrack::default(),
             playing_key: Note::C,
+            random: mseq_app::seed(),
             quit: false,
         };
         demo.reload(store);
@@ -100,6 +103,7 @@ where
                 match controller {
                     CC_KEY_UP => self.key_up(store),
                     CC_RELOAD => self.reload(store),
+                    CC_RANDOM_KEY => self.random_key(store),
                     CC_QUIT => self.quit = true,
                     _ => {}
                 }
@@ -111,7 +115,7 @@ where
     }
 
     fn screen(&self, context: &Context) -> String {
-        let mode = match self.mode {
+        let mode = match mseq_app::mode() {
             Mode::Master => "Master",
             Mode::Slave => "Slave",
         };
@@ -157,8 +161,25 @@ impl Demo {
     where
         B::Error: Debug,
     {
+        self.change_key(store, 1);
+    }
+
+    /// Moves the key to another one, at random, and saves it.
+    fn random_key<B: Backend>(&mut self, store: &mut ObjShelf<B>)
+    where
+        B::Error: Debug,
+    {
+        let semitones = 1 + next_random(&mut self.random) % 11;
+        self.change_key(store, semitones as u8);
+    }
+
+    /// Moves the key up `semitones`, less than an octave, and saves it.
+    fn change_key<B: Backend>(&mut self, store: &mut ObjShelf<B>, semitones: u8)
+    where
+        B::Error: Debug,
+    {
         let key = objshelf::with_mut(store, &self.key, |key| {
-            *key = Note::from((u8::from(*key) + 1) % 12);
+            *key = Note::from((u8::from(*key) + semitones) % 12);
             *key
         });
         match key {
@@ -166,7 +187,7 @@ impl Demo {
                 self.playing.transpose(Some(key));
                 self.playing_key = key;
                 info!("Key {key}, saved at the next flush");
-                (self.flush)();
+                mseq_app::flush();
             }
             Ok(None) => warn!("Store busy: key not changed"),
             Err(e) => error!("Store: {e:?}"),
@@ -193,6 +214,15 @@ where
         Ok(None) => panic!("Store: no room for {name}"),
         Err(e) => panic!("Store: {name}: {e:?}"),
     }
+}
+
+/// The next number of a SplitMix64 generator: small, and fine with any seed, 0 included.
+fn next_random(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
 }
 
 /// The track a blank store starts with: an arpeggio of C major 7, a beat a note, on channel 1.

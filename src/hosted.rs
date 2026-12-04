@@ -17,9 +17,11 @@ pub struct Hosted<A, B: Backend> {
 }
 
 impl<A: App<B>, B: Backend> Hosted<A, B> {
-    /// Builds the app on the store, mounted.
+    /// Builds the app on the store, mounted, once `platform` is what [`flush`](crate::flush),
+    /// [`mode`](crate::mode) and [`seed`](crate::seed) give it.
     pub fn new(mut store: ObjShelf<B>, platform: Platform) -> Self {
-        let app = A::new(&mut store, platform);
+        platform.install();
+        let app = A::new(&mut store);
         Self { app, store }
     }
 

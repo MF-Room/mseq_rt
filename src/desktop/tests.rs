@@ -25,7 +25,6 @@ const CC_COUNT: u8 = 2;
 
 /// An app that plays C4 on each beat and keeps a count in its store.
 struct Probe {
-    flush: fn(),
     count: Handle<u32>,
     mode: Mode,
 }
@@ -48,14 +47,13 @@ impl<B: Backend> App<B> for Probe
 where
     B::Error: Debug,
 {
-    fn new(store: &mut ObjShelf<B>, platform: Platform) -> Self {
+    fn new(store: &mut ObjShelf<B>) -> Self {
         let count = objshelf::get_or_insert_with(store, COUNT, || 0)
             .unwrap()
             .unwrap();
         Self {
-            flush: platform.flush,
             count,
-            mode: platform.mode,
+            mode: crate::mode(),
         }
     }
 
@@ -88,7 +86,7 @@ where
                 ..
             } => {
                 self.count_up(store);
-                (self.flush)();
+                crate::flush();
             }
             MidiMessage::CC {
                 controller: CC_COUNT,

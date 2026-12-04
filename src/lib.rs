@@ -6,7 +6,8 @@
 //! An app implements one trait, [`App`]: what plays, on mseq_core's steps, as a desktop mseq
 //! `Conductor` does, plus what its screen shows, as text. Its store, an
 //! [objshelf](https://crates.io/crates/objshelf) store, belongs to the platform, which passes it to
-//! each call and writes its changes in the background.
+//! each call and writes its changes in the background when the app asks, with [`flush`]. The app
+//! also reads the mode, master or slave, with [`mode`], and a random seed with [`seed`].
 //!
 //! Both platforms run the app the same way: the same steps of mseq_core in the same order, the same
 //! store size, its changes written in the background, the same screen.
@@ -29,12 +30,12 @@
 //! ```
 //! use mseq_app::mseq_core::{Context, Instruction, MidiNote, Note};
 //! use mseq_app::objshelf::{ObjShelf, backend::Backend};
-//! use mseq_app::{App, Platform};
+//! use mseq_app::App;
 //!
 //! pub struct Beat;
 //!
 //! impl<B: Backend> App<B> for Beat {
-//!     fn new(_store: &mut ObjShelf<B>, _platform: Platform) -> Self {
+//!     fn new(_store: &mut ObjShelf<B>) -> Self {
 //!         Beat
 //!     }
 //!
@@ -92,12 +93,14 @@ pub mod board;
 #[cfg(not(target_os = "none"))]
 pub mod desktop;
 mod hosted;
+mod platform;
 mod text;
 
 pub use mseq_core;
 pub use objshelf;
 
 pub use hosted::Hosted;
+pub use platform::{Mode, Platform, flush, mode, seed};
 pub use text::{TEXT_COLUMNS, TEXT_LINES, text_lines};
 
 use alloc::{string::String, vec, vec::Vec};
@@ -113,39 +116,6 @@ pub const STORE_BYTES: usize = 64 * 4096;
 /// both platforms.
 pub const CACHE_BYTES: usize = 32 * 1024;
 
-/// Whether the sequencer makes its own clock, or follows an external one.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Mode {
-    /// The sequencer makes its own clock and transport.
-    Master,
-    /// The sequencer follows the clock and transport of its clock source: MIDI IN 1 on the board,
-    /// the input marked `slave` on the desktop. The tempo is then the source's: see
-    /// [`Context::get_bpm`].
-    Slave,
-}
-
-/// What the platform hands the app when it builds it: see [`App::new`].
-///
-/// Built by the platforms, with [`Platform::new`]. It may gain fields in a minor version.
-#[derive(Clone, Copy, Debug)]
-#[non_exhaustive]
-pub struct Platform {
-    /// Asks the platform to write the store's changes, later, in the background. Cheap, and
-    /// callable from any of the app's methods. objshelf also calls it when the changes not written
-    /// yet fill its cache.
-    pub flush: fn(),
-    /// Whether the sequencer makes its own clock.
-    pub mode: Mode,
-    /// Random: from the hardware RNG on the board, from the operating system on the desktop.
-    pub seed: u64,
-}
-
-impl Platform {
-    pub fn new(flush: fn(), mode: Mode, seed: u64) -> Self {
-        Self { flush, mode, seed }
-    }
-}
-
 /// An app: what plays, and what its screen shows.
 ///
 /// The methods that play are those of desktop mseq's `Conductor`, and are called the same way (see
@@ -157,8 +127,8 @@ impl Platform {
 ///
 /// The platform owns the store, mounted, and passes it to each call: the app reads and writes its
 /// objects whenever it likes, with objshelf's functions (`objshelf::with(store, &handle, …)`).
-/// Changes stay in RAM until the platform writes them: call [`Platform::flush`] to have that done,
-/// in the background. Meanwhile, an object being written reads as busy, `Ok(None)`, as
+/// Changes stay in RAM until the platform writes them: call [`flush`] to have that done, in the
+/// background. Meanwhile, an object being written reads as busy, `Ok(None)`, as
 /// [`objshelf::with`] tells: on both platforms, so handle it.
 ///
 /// # The calls
@@ -182,8 +152,9 @@ impl Platform {
 ///   source, and its transport drives the sequencer instead of reaching the app.
 /// - On the desktop, the ids are the order of the inputs given to `desktop::run`.
 pub trait App<B: Backend>: Sized {
-    /// Builds the app, before [`init`](Self::init). It can read its store already.
-    fn new(store: &mut ObjShelf<B>, platform: Platform) -> Self;
+    /// Builds the app, before [`init`](Self::init). It can read its store already, and what the
+    /// platform gives it: [`flush`], [`mode`] and [`seed`].
+    fn new(store: &mut ObjShelf<B>) -> Self;
 
     /// Called once, before the first step: see [`mseq_core::Conductor::init`]. The sequencer starts
     /// paused: call [`Context::start`] to play.
