@@ -1,12 +1,16 @@
 //! MIDI IN: each input's USART interrupt parses the bytes it receives and queues the messages they
 //! complete.
 
+use core::fmt;
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use log::warn;
 use mseq_core::{MidiMessage, MidiNote};
 use rtic_sync::channel::{Receiver, Sender, TrySendError};
 use stm32f4xx_hal::{
+    nb,
     prelude::*,
-    serial::{Instance, Rx},
+    serial::{self, Instance, Rx},
 };
 
 use super::{CC, CLOCK, CONTINUE, NOTE_OFF, NOTE_ON, PC, PITCH_BEND, START, STOP};
@@ -55,8 +59,8 @@ impl<U: Instance> InPort<U> {
 
     /// Reads the byte the USART received, if any, and queues the message it completes.
     ///
-    /// Runs in the USART interrupt, at the highest priority: it neither allocates nor logs, but
-    /// on a fault.
+    /// Runs in the USART interrupt, at the highest priority: it neither allocates nor logs. What it
+    /// loses, it counts for [`report_losses`].
     pub fn on_interrupt(&mut self) {
         // USART1's interrupt also fires for MIDI OUT.
         if !self.rx.is_rx_not_empty() {
@@ -64,10 +68,11 @@ impl<U: Instance> InPort<U> {
         }
         let byte = match self.rx.read() {
             Ok(byte) => byte,
-            Err(error) => {
-                warn!("MIDI IN {}: {error:?}", self.id + 1);
+            Err(nb::Error::Other(error)) => {
+                LOSSES[self.id].count_error(error);
                 return;
             }
+            Err(nb::Error::WouldBlock) => return,
         };
         let Some(message) = self.parser.parse(byte) else {
             return;
@@ -80,7 +85,88 @@ impl<U: Instance> InPort<U> {
             is_full(self.inputs.try_send((self.id, message)))
         };
         if full {
-            warn!("MIDI IN {}: queue full, {message:?} dropped", self.id + 1);
+            LOSSES[self.id].dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// What each input lost since the last report, by input id.
+static LOSSES: [Losses; 2] = [Losses::new(), Losses::new()];
+
+/// What an input lost: counted in its interrupt, which must not log.
+struct Losses {
+    /// Bytes lost because the interrupt read the last one too late.
+    overrun: AtomicU32,
+    /// Bytes without their stop bit: a bad cable or connection, or a sender at another speed.
+    framing: AtomicU32,
+    /// Bytes read with noise on the line.
+    noise: AtomicU32,
+    /// Other receive errors.
+    other: AtomicU32,
+    /// Messages dropped because their queue was full.
+    dropped: AtomicU32,
+}
+
+impl Losses {
+    const fn new() -> Self {
+        Self {
+            overrun: AtomicU32::new(0),
+            framing: AtomicU32::new(0),
+            noise: AtomicU32::new(0),
+            other: AtomicU32::new(0),
+            dropped: AtomicU32::new(0),
+        }
+    }
+
+    fn count_error(&self, error: serial::Error) {
+        let counter = match error {
+            serial::Error::Overrun => &self.overrun,
+            serial::Error::FrameFormat => &self.framing,
+            serial::Error::Noise => &self.noise,
+            _ => &self.other,
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The counts, which start again from zero.
+    fn take(&self) -> Lost {
+        Lost([
+            ("overrun", self.overrun.swap(0, Ordering::Relaxed)),
+            ("framing", self.framing.swap(0, Ordering::Relaxed)),
+            ("noise", self.noise.swap(0, Ordering::Relaxed)),
+            ("other", self.other.swap(0, Ordering::Relaxed)),
+            ("dropped", self.dropped.swap(0, Ordering::Relaxed)),
+        ])
+    }
+}
+
+/// The counts of a report, by name.
+struct Lost([(&'static str, u32); 5]);
+
+impl Lost {
+    fn any(&self) -> bool {
+        self.0.iter().any(|&(_, count)| count > 0)
+    }
+}
+
+/// The counts that are not zero, as `name=count`.
+impl fmt::Display for Lost {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut separator = "";
+        for (name, count) in self.0.iter().filter(|&&(_, count)| count > 0) {
+            write!(f, "{separator}{name}={count}")?;
+            separator = " ";
+        }
+        Ok(())
+    }
+}
+
+/// Logs what each input lost since the last report, if anything.
+pub fn report_losses() {
+    for (id, losses) in LOSSES.iter().enumerate() {
+        let lost = losses.take();
+        if lost.any() {
+            warn!(target: "midi", "MIDI IN {} losses: {lost}", id + 1);
         }
     }
 }

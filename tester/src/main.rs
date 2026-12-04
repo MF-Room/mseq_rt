@@ -33,7 +33,7 @@ const QUIT_TIMEOUT: Duration = Duration::from_secs(5);
 /// What probe-rs logs once it has flashed the firmware, before starting it.
 const FLASHED_LOG: &str = "Finished in";
 /// What the firmware logs last in its init, once its tasks can take input.
-const BOOTED_LOG: &str = "Heap:";
+const BOOTED_LOG: &str = "Ready";
 
 /// The demo app's CCs.
 const KEY_UP: [u8; 3] = [0xB0, 20, 127];

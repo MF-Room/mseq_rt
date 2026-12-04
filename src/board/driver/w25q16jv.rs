@@ -10,7 +10,7 @@ use embedded_storage::nor_flash::{
     ErrorType, NorFlash, NorFlashError, NorFlashErrorKind, ReadNorFlash, check_erase, check_read,
     check_write,
 };
-use log::info;
+use log::{debug, info};
 
 const WRITE_ENABLE: u8 = 0x06;
 /// Read Status Register 1, 2 and 3.
@@ -36,6 +36,8 @@ const PROTECTION: [u8; 3] = [0x7C, 0x40, 0x04];
 const PAGE_SIZE: usize = 256;
 const SECTOR_SIZE: usize = 4096;
 const CAPACITY: usize = 2 * 1024 * 1024;
+/// Erases each sector is rated for, at least.
+pub const ENDURANCE: u32 = 100_000;
 
 #[derive(Debug)]
 pub enum Error<E> {
@@ -100,6 +102,7 @@ impl<S: SpiDevice> W25q16jv<S> {
         if id[0] != 0xEF || !matches!(id[1], 0x40 | 0x70) || id[2] != 0x15 {
             return Err(Error::UnexpectedId(id));
         }
+        debug!(target: "store", "W25Q16JV, JEDEC ID {id:02X?}");
         flash.clear_protection()?;
         Ok(flash)
     }
@@ -117,7 +120,8 @@ impl<S: SpiDevice> W25q16jv<S> {
                 return Err(Error::Protected);
             }
             info!(
-                "W25Q16JV: clearing the write protection ({:#04x}) of status register {}",
+                target: "store",
+                "Clearing the W25Q16JV's write protection ({:#04x}) in status register {}",
                 value & mask,
                 register + 1
             );

@@ -9,7 +9,7 @@
 use core::ops::Range;
 
 use embedded_hal_bus::spi::{ExclusiveDevice, NoDelay};
-use log::{error, warn};
+use log::{debug, error, info, warn};
 use objshelf::{
     ObjShelf,
     backend::nor::{NorBackend, NorConfig},
@@ -24,9 +24,10 @@ use stm32f4xx_hal::{
     spi::{Mode, Phase, Polarity, Spi},
 };
 
-use crate::board::driver::w25q16jv::W25q16jv;
+use crate::board::driver::w25q16jv::{self, W25q16jv};
 use crate::board::hosting::BoardApp;
 use crate::board::sequencer::Sequencer;
+use crate::board::time;
 use crate::{CACHE_BYTES, STORE_BYTES};
 
 pub type Flash = W25q16jv<ExclusiveDevice<Spi<SPI2>, PB12<Output>, NoDelay>>;
@@ -35,7 +36,7 @@ pub type Backend = NorBackend<Flash>;
 pub type Shelf = ObjShelf<Backend>;
 
 /// The part of the NOR the store takes: its first 64 sectors, `STORE_BYTES`. Mounting
-/// reads all of it, in about 0.25 s.
+/// reads all of it, in about 0.3 s.
 const REGION: Range<u32> = 0..STORE_BYTES as u32;
 
 /// The pins of SPI2 and of the NOR's chip select.
@@ -76,8 +77,9 @@ pub fn mount(
         rcc,
     );
     let Ok(spi) = ExclusiveDevice::new_no_delay(spi, cs);
+    let start = time::uptime_us();
     let flash = W25q16jv::new(spi, delay).unwrap_or_else(|e| panic!("NOR flash: {e:?}"));
-    Shelf::mount(
+    let mut shelf = Shelf::mount(
         NorConfig {
             flash,
             range: REGION,
@@ -85,7 +87,20 @@ pub fn mount(
         CACHE_BYTES,
         on_full,
     )
-    .unwrap_or_else(|e| panic!("Store: {e:?}"))
+    .unwrap_or_else(|e| panic!("Store: {e:?}"));
+    let usage = objshelf::usage(&mut shelf);
+    let most_worn = objshelf::wear(&mut shelf).map_or(0, |wear| wear.most_worn);
+    info!(
+        target: "store",
+        "Mounted in {} ms: {} objects, {} of {} bytes used, most worn sector at {} of {} erases",
+        (time::uptime_us() - start) / 1000,
+        usage.objects,
+        usage.used,
+        usage.capacity,
+        most_worn,
+        w25q16jv::ENDURANCE
+    );
+    shelf
 }
 
 /// Writes the store's changes to the flash, in the caller's task: about 3 ms per small object,
@@ -95,11 +110,16 @@ pub fn mount(
 /// `seq` keep running meanwhile. An object being written reads as busy (`Ok(None)`) to the app
 /// until it is done.
 pub fn flush(seq: &mut impl Mutex<T = Sequencer<BoardApp>>) {
+    let start = time::uptime_us();
     match objshelf::flush(&mut ShelfLock(seq)) {
-        Ok(Some(())) => {}
+        Ok(Some(())) => debug!(
+            target: "store",
+            "Flushed in {} ms",
+            (time::uptime_us() - start) / 1000
+        ),
         // Every flush runs at the same priority, so none preempts another.
-        Ok(None) => warn!("Store: flush preempted by another"),
-        Err(e) => error!("Store: {e:?}"),
+        Ok(None) => warn!(target: "store", "Flush preempted by another"),
+        Err(e) => error!(target: "store", "Flush failed: {e:?}"),
     }
 }
 

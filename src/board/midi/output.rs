@@ -70,7 +70,7 @@ impl MidiOut {
         if self.queue.capacity() - self.queue.len() < bytes.len() {
             return Err(MidiError::Full);
         }
-        trace!("MIDI OUT {bytes:02X?}");
+        trace!(target: "midi", "MIDI OUT {bytes:02X?}");
         for &byte in bytes {
             // Room checked above.
             let _ = self.queue.enqueue(byte);

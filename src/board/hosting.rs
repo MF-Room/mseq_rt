@@ -62,13 +62,27 @@ pub fn host<A: App<Backend> + Send + 'static>(store: Shelf, platform: Platform) 
     Box::new(Hosted::<A, Backend>::new(store, platform))
 }
 
+/// The package of the app's firmware, for the boot banner.
+pub struct Package {
+    pub name: &'static str,
+    pub version: &'static str,
+}
+
 unsafe extern "Rust" {
     /// Defined by `run!`, in the app's firmware.
     fn __mseq_app_new(store: Shelf, platform: Platform) -> BoardApp;
+    /// Defined by `run!`, in the app's firmware.
+    fn __mseq_app_package() -> Package;
 }
 
 /// Builds the app that `run!` names, on the store.
 pub fn new_app(store: Shelf, platform: Platform) -> BoardApp {
     // SAFETY: `run!` defines the function with this very signature, from the same types.
     unsafe { __mseq_app_new(store, platform) }
+}
+
+/// The package of the app's firmware: where `run!` is.
+pub fn package() -> Package {
+    // SAFETY: as for `new_app`.
+    unsafe { __mseq_app_package() }
 }

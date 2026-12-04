@@ -101,7 +101,7 @@ impl<A: Conductor> Sequencer<A> {
         // Before the step, as on the desktop, so that its update sees it.
         if let Some(bpm) = self.meter.clock(received) {
             if self.context.get_bpm() != Some(bpm) {
-                info!("Clock source at {bpm} BPM");
+                info!(target: "clock", "Clock source at {bpm} BPM");
             }
             self.context.set_bpm(bpm);
         }
@@ -128,7 +128,7 @@ impl<A: Conductor> Sequencer<A> {
         if self.finished {
             return;
         }
-        info!("Clock source stopped: tempo unknown");
+        info!(target: "clock", "Clock source stopped: tempo unknown");
         self.meter.reset();
         self.context.clear_bpm();
         self.app.context_changed(&self.context);
@@ -140,7 +140,7 @@ impl<A: Conductor> Sequencer<A> {
         if self.context.is_running() {
             return false;
         }
-        info!("Sequencer stopped by the conductor");
+        info!(target: "kernel", "The app quit");
         self.controller.finish();
         self.finished = true;
         true
@@ -151,7 +151,7 @@ impl<A: Conductor> Sequencer<A> {
         if self.finished {
             return;
         }
-        debug!("MIDI IN {}: {batch:?}", input_id + 1);
+        debug!(target: "midi", "MIDI IN {}: {batch:?}", input_id + 1);
         self.context
             .handle_input(input_id, &mut self.app, &mut self.controller, batch);
     }

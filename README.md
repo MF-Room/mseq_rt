@@ -181,8 +181,8 @@ make hil      # hardware-in-the-loop tests, see below
 ```
 
 Build options, read at compile time:
-* `LOG_LEVEL`: `error`, `warn` (the default), `info`, `debug` or `trace`, e.g.
-  `LOG_LEVEL=info make rtt`.
+* `LOG_LEVEL`: `off`, `error`, `warn`, `info` (the default), `debug` or `trace`, e.g.
+  `LOG_LEVEL=debug make rtt`.
 * `MODE`: `master` or `slave` sets the mode, whatever SW3 says.
 
 Debug: `make gdb_server` opens the GDB server, then `make gdb` the client.
@@ -210,7 +210,7 @@ board:
 The store is an [objshelf](https://crates.io/crates/objshelf) store, on the first 256 KiB (64
 sectors) of the NOR flash.
 
-* **At boot,** the kernel mounts it, in about 0.25 s, and keeps it with the app, which gets it in
+* **At boot,** the kernel mounts it, in about 0.3 s, and keeps it with the app, which gets it in
   each call.
 * **The app** reads and writes its objects whenever it likes, through the objshelf API. Objects
   are cached in RAM, within a 32 KiB budget.
@@ -220,6 +220,38 @@ sectors) of the NOR flash.
   * The writes run in the `flush` task, at the lowest priority. objshelf takes the lock only
     briefly and writes outside of it, so the clock keeps running meanwhile.
   * The kernel also flushes once more before it halts.
+
+### Logs
+
+The kernel logs on RTT, which `make rtt` shows, one line per record: the seconds since boot, the
+level, the source, then the message.
+
+```text
+    0.000 INFO  kernel    mseq_app 0.1.0 running demo 0.1.0
+    0.000 INFO  kernel    STM32F413 36363738303351010024003E, reset: software
+    0.000 INFO  kernel    Master mode, seed 0x3f2f1f378efb0057
+    0.307 INFO  store     Mounted in 307 ms: 6 objects, 2340 of 217620 bytes used, most worn sector at 2 of 100000 erases
+    0.308 INFO  demo      Playing demo in B
+    0.308 INFO  kernel    Ready, heap 2076 of 131072 bytes used
+    0.998 INFO  demo      Key C, saved at the next flush
+    2.536 INFO  kernel    The app quit
+    2.580 INFO  kernel    Halted
+```
+
+* **Time:** from TIM5, a hardware counter, so the lines of the init, which runs with interrupts
+  off, are timed too.
+* **Sources:** the kernel's parts name themselves: `kernel`, `clock` (the clock source, in slave
+  mode), `midi` and `store`. mseq_core's records and the app's show their crate.
+* **Levels:**
+  * `error`: a store write failed, or MIDI OUT dropped a message (logged by mseq_core);
+  * `warn`: something went wrong and the kernel carried on: MIDI IN losses, a preempted flush;
+  * `info`: the session's milestones: boot, the store, the clock source's tempo, quitting;
+  * `debug`: the flash's ID, each input batch, and each flush with its duration;
+  * `trace`: each MIDI message sent.
+* **MIDI IN errors** (overrun, framing, noise) and messages dropped for lack of room are counted in
+  the interrupts, which don't log, and reported once a second at most:
+  `MIDI IN 1 losses: framing=3 dropped=1`.
+* **Faults:** a panic prints its message. probe-rs catches a HardFault and prints its backtrace.
 
 ### Tasks
 
@@ -232,6 +264,7 @@ sectors) of the NOR flash.
 | `handle_input` | 2 | async | Hands the app the channel messages of both inputs |
 | `flush` | 1 | spare interrupt | Writes the store's changes to the NOR flash |
 | `screen` | 1 | async | Redraws the screen's canvas when the app's screen text changes |
+| `report_losses` | 1 | async | Logs what the MIDI inputs lost, once a second at most |
 | `shutdown` | 1 | async | Once the app quit: flushes the store, lets MIDI OUT drain, and halts |
 
 The app, its store, its context and the MIDI controller are one resource, as the desktop keeps them

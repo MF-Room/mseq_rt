@@ -18,6 +18,8 @@
 //! | `handle_input` | 2 | async | Hands the app the channel messages of both inputs |
 //! | `flush` | 1 | DMA1_STREAM1 | Writes the store's changes to the NOR flash. A spare interrupt: no DMA is used |
 //! | `screen` | 1 | async | Redraws the screen's canvas when the app's screen text changes |
+//! | `report_losses` | 1 | async | Logs what the MIDI inputs lost (bad bytes, dropped messages), once a second at most |
+//! | `uptime_overflow` | 1 | TIM5 | Counts the overflows of the logs' clock, every 71.6 minutes |
 //! | `shutdown` | 1 | async | Once the app quit: flushes the store, lets MIDI OUT drain, and halts |
 //! | `idle` | 0 | | Busy loop keeping the debug interface alive |
 //!
@@ -54,6 +56,7 @@
 //! ```
 
 mod canvas;
+mod chip;
 mod driver;
 mod exit;
 mod heap;
@@ -63,6 +66,7 @@ mod rtc_clock;
 mod rtt_logger;
 mod sequencer;
 mod shelf;
+mod time;
 
 use panic_rtt_target as _;
 
@@ -81,13 +85,23 @@ macro_rules! run {
         ) -> $crate::board::__private::BoardApp {
             $crate::board::__private::host::<$app>(store, platform)
         }
+
+        /// What the kernel calls, by this name, for its boot banner: expanded here, `env!` reads
+        /// the app's package.
+        #[unsafe(no_mangle)]
+        fn __mseq_app_package() -> $crate::board::__private::Package {
+            $crate::board::__private::Package {
+                name: env!("CARGO_PKG_NAME"),
+                version: env!("CARGO_PKG_VERSION"),
+            }
+        }
     };
 }
 
 /// For [`run!`] only.
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::board::hosting::{BoardApp, DynApp, host};
+    pub use crate::board::hosting::{BoardApp, DynApp, Package, host};
     pub use crate::board::shelf::Shelf;
 }
 
@@ -116,18 +130,18 @@ mod app {
     use crate::board::canvas::Canvas;
     use crate::board::hosting::{self, BoardApp};
     use crate::board::midi::input::{
-        INPUT_CAPACITY, InPort, InputReceiver, TRANSPORT_CAPACITY, TransportReceiver,
+        self, INPUT_CAPACITY, InPort, InputReceiver, TRANSPORT_CAPACITY, TransportReceiver,
     };
     use crate::board::midi::output::{self, MidiOut, OutPort, OutQueue};
     use crate::board::midi::{self, MIDI_IN_1, MIDI_IN_2};
     use crate::board::rtc_clock::{self, MasterClock, Timestamp};
     use crate::board::rtt_logger::{LOG_LEVEL, RttLogger};
     use crate::board::sequencer::{Sequencer, Step};
-    use crate::board::{exit, heap, shelf};
+    use crate::board::{chip, exit, heap, shelf, time};
     use crate::host::Platform;
 
     // SysTick at 100 Hz, for the timeout of `slave_transport` and the screen's refresh, which
-    // 10 ms suit. The sequencer's clock runs off the RTC.
+    // 10 ms suit. The sequencer's clock runs off the RTC, and the logs' off TIM5.
     systick_monotonic!(Mono, 100);
 
     /// The interrupt that the `flush` task binds.
@@ -141,6 +155,10 @@ mod app {
     /// How often the screen task checks the app's screen for a change.
     const SCREEN_PERIOD: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_millis(50);
+
+    /// How often, at most, what the MIDI inputs lost is reported.
+    const LOSS_REPORT_PERIOD: <Mono as Timebase>::Duration =
+        <Mono as Timebase>::Duration::from_secs(1);
 
     /// `MODE=master` or `MODE=slave` at build time sets the mode, for tests run without a hand on
     /// the switch. Without it, SW3 decides.
@@ -176,19 +194,34 @@ mod app {
         heap::init();
 
         let mut dp = cx.device;
+        let reset_cause = chip::take_reset_cause(&dp.RCC);
         // With the 48 MHz the RNG needs, 96 MHz is what the PLL makes of the HSE.
         let mut rcc = dp.RCC.freeze(
             rcc::Config::hse(25.MHz())
                 .sysclk(96.MHz())
                 .require_pll48clk(),
         );
+        time::start(dp.TIM5, &mut rcc);
         Mono::start(cx.core.SYST, rcc.clocks.sysclk().raw());
+        let app = hosting::package();
+        info!(
+            target: "kernel",
+            "mseq_app {} running {} {}",
+            env!("CARGO_PKG_VERSION"),
+            app.name,
+            app.version
+        );
+        info!(
+            target: "kernel",
+            "STM32F413 {}, reset: {reset_cause}",
+            chip::UniqueId
+        );
         let gpioa = dp.GPIOA.split(&mut rcc);
         let gpiob = dp.GPIOB.split(&mut rcc);
 
         let mode = MODE_OVERRIDE.unwrap_or_else(|| switch_mode(gpioa.pa1));
         let seed = dp.RNG.constrain(&mut rcc).next_u64();
-        info!("{mode:?} mode, seed {seed:#018x}");
+        info!(target: "kernel", "{mode:?} mode, seed {seed:#018x}");
 
         // MIDI
         let serial: Serial<USART1> = Serial::new(
@@ -243,7 +276,13 @@ mod app {
         };
         spawned(handle_input::spawn(inputs_rx));
         spawned(screen::spawn());
-        info!("Heap: {} bytes used", heap::used());
+        spawned(report_losses::spawn());
+        info!(
+            target: "kernel",
+            "Ready, heap {} of {} bytes used",
+            heap::used(),
+            heap::HEAP_SIZE
+        );
 
         (
             Shared { seq },
@@ -417,7 +456,26 @@ mod app {
         }
         let period_us = cx.shared.seq.lock(|seq| seq.period_us());
         Mono::delay(<Mono as Timebase>::Duration::from_micros(period_us as u32)).await;
-        info!("Halted");
+        input::report_losses();
+        info!(target: "kernel", "Halted");
         exit::exit();
+    }
+
+    /// Counts the overflows of the uptime clock, which timestamps the logs.
+    #[task(binds = TIM5, priority = 1)]
+    fn uptime_overflow(_: uptime_overflow::Context) {
+        time::on_overflow();
+    }
+
+    /// Reports what the MIDI inputs lost, once a second at most: their interrupts only count it,
+    /// since logging there would delay every other interrupt.
+    #[task(priority = 1)]
+    async fn report_losses(_: report_losses::Context) {
+        let mut next = Mono::now();
+        loop {
+            next += LOSS_REPORT_PERIOD;
+            Mono::delay_until(next).await;
+            input::report_losses();
+        }
     }
 }

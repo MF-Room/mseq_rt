@@ -7,7 +7,7 @@ use embedded_alloc::LlffHeap as Heap;
 /// objects in objshelf's cache, of up to `shelf::CACHE_BYTES`, and its own copies), the per-tick
 /// `Vec<Instruction>` and the input batches, with room to spare, and leaves most of the rest to
 /// the stack. It lives in `.bss`, so it costs no flash.
-const HEAP_SIZE: usize = 128 * 1024;
+pub const HEAP_SIZE: usize = 128 * 1024;
 
 #[global_allocator]
 static HEAP: Heap = Heap::empty();
