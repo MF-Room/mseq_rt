@@ -1,4 +1,4 @@
-//! For writing a platform, what runs an app: an app needs none of this.
+//! What the platforms use to host an app: an app needs none of this.
 //!
 //! The crate has two platforms, the board's kernel and the desktop runner. The repository's tester
 //! is a third, which runs the demo on desktop mseq its own way. Each:

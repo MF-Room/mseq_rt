@@ -77,7 +77,7 @@ macro_rules! run {
         #[unsafe(no_mangle)]
         fn __mseq_app_new(
             store: $crate::board::__private::Shelf,
-            platform: $crate::platform::Platform,
+            platform: $crate::host::Platform,
         ) -> $crate::board::__private::BoardApp {
             $crate::board::__private::host::<$app>(store, platform)
         }
@@ -124,7 +124,7 @@ mod app {
     use crate::board::rtt_logger::{LOG_LEVEL, RttLogger};
     use crate::board::sequencer::{Sequencer, Step};
     use crate::board::{exit, heap, shelf};
-    use crate::platform::Platform;
+    use crate::host::Platform;
 
     // SysTick at 100 Hz, for the timeout of `slave_transport` and the screen's refresh, which
     // 10 ms suit. The sequencer's clock runs off the RTC.

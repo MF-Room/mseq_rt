@@ -50,7 +50,7 @@ use objshelf::{ObjShelf, backend::fs::FsConfig};
 pub use mseq::{Ignore, MSeqError, MidiInParam};
 pub use objshelf::backend::fs::{FsBackend, FsError};
 
-use crate::platform::{Hosted, Platform};
+use crate::host::{Hosted, Platform};
 use crate::{App, CACHE_BYTES, Mode, STORE_BYTES};
 use terminal::ScreenMsg;
 

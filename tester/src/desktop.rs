@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Result, anyhow, bail};
 use demo::Demo;
 use mseq::{Conductor, Context, Ignore, Instruction, MidiInParam, MidiMessage};
-use mseq_app::platform::{Hosted, Platform};
+use mseq_app::host::{Hosted, Platform};
 use mseq_app::{CACHE_BYTES, Mode, STORE_BYTES};
 use objshelf::ObjShelf;
 use objshelf::backend::fs::{FsBackend, FsConfig};

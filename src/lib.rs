@@ -17,7 +17,7 @@
 //! - **On the MSeq board,** the kernel, `board`, runs it, with its store on the NOR flash and its
 //!   screen on the OLED.
 //!
-//! Both run it through [`platform::Hosted`], the app with its store. The crate builds the platform of its
+//! Both run it through [`host::Hosted`], the app with its store. The crate builds the platform of its
 //! target: the kernel for the board's, `thumbv7em-none-eabihf` (`target_os = "none"`), where the
 //! crate is `no_std` (with `alloc`), and the desktop runner for any other. It re-exports
 //! [`mseq_core`] and [`objshelf`], so that the app and the platforms use the same versions of the
@@ -92,7 +92,7 @@ extern crate alloc;
 pub mod board;
 #[cfg(not(target_os = "none"))]
 pub mod desktop;
-pub mod platform;
+pub mod host;
 mod text;
 
 pub use mseq_core;
@@ -105,7 +105,7 @@ use alloc::{string::String, vec, vec::Vec};
 use mseq_core::{Context, Instruction, MidiMessage};
 use objshelf::{ObjShelf, backend::Backend};
 
-use platform::Platform;
+use host::Platform;
 
 /// Bytes of the app's store: on the board, the first 64 sectors of the NOR flash. The desktop runner
 /// gives its store the same size, so that an app that fits on the desktop fits on the board.
