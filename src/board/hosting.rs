@@ -70,19 +70,19 @@ pub struct Package {
 
 unsafe extern "Rust" {
     /// Defined by `run!`, in the app's firmware.
-    fn __mseq_app_new(store: Shelf, platform: Platform) -> BoardApp;
+    fn __mseq_rt_new(store: Shelf, platform: Platform) -> BoardApp;
     /// Defined by `run!`, in the app's firmware.
-    fn __mseq_app_package() -> Package;
+    fn __mseq_rt_package() -> Package;
 }
 
 /// Builds the app that `run!` names, on the store.
 pub fn new_app(store: Shelf, platform: Platform) -> BoardApp {
     // SAFETY: `run!` defines the function with this very signature, from the same types.
-    unsafe { __mseq_app_new(store, platform) }
+    unsafe { __mseq_rt_new(store, platform) }
 }
 
 /// The package of the app's firmware: where `run!` is.
 pub fn package() -> Package {
     // SAFETY: as for `new_app`.
-    unsafe { __mseq_app_package() }
+    unsafe { __mseq_rt_package() }
 }

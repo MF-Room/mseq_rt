@@ -1046,7 +1046,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "mseq_app"
+name = "mseq_core"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68b69d35644c97a0b7cd536594e9210aa8888ab01102b2d9869f687c65998514"
+dependencies = [
+ "get-size2",
+ "hashbrown",
+ "log",
+ "serde",
+]
+
+[[package]]
+name = "mseq_rt"
 version = "0.1.0"
 dependencies = [
  "cortex-m",
@@ -1070,18 +1082,6 @@ dependencies = [
  "rtt-target",
  "stm32f4xx-hal",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "mseq_core"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68b69d35644c97a0b7cd536594e9210aa8888ab01102b2d9869f687c65998514"
-dependencies = [
- "get-size2",
- "hashbrown",
- "log",
- "serde",
 ]
 
 [[package]]

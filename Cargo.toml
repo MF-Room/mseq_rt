@@ -1,10 +1,10 @@
 [package]
-name = "mseq_app"
+name = "mseq_rt"
 version = "0.1.0"
 edition = "2024"
 license = "LGPL-2.1-only"
 readme = "README.md"
-repository = "https://github.com/MF-Room/mseq_app"
+repository = "https://github.com/MF-Room/mseq_rt"
 authors = ["Julien Eudine <julien@eudine.fr>", "Marius Debussche <marius.debussche@gmail.com>"]
 description = "Write an mseq app once, and run it on the desktop or on the MSeq board."
 keywords = ["midi", "music", "sequencer", "embedded"]

@@ -81,7 +81,7 @@ macro_rules! run {
     ($app:ty) => {
         /// What the kernel calls, by this name, to build the app.
         #[unsafe(no_mangle)]
-        fn __mseq_app_new(
+        fn __mseq_rt_new(
             store: $crate::board::__private::Shelf,
             platform: $crate::host::Platform,
         ) -> $crate::board::__private::BoardApp {
@@ -91,7 +91,7 @@ macro_rules! run {
         /// What the kernel calls, by this name, for its boot banner: expanded here, `env!` reads
         /// the app's package.
         #[unsafe(no_mangle)]
-        fn __mseq_app_package() -> $crate::board::__private::Package {
+        fn __mseq_rt_package() -> $crate::board::__private::Package {
             $crate::board::__private::Package {
                 name: env!("CARGO_PKG_NAME"),
                 version: env!("CARGO_PKG_VERSION"),
@@ -204,7 +204,8 @@ mod app {
         let app = hosting::package();
         info!(
             target: "kernel",
-            "mseq_app {} running {} {}",
+            "{} {} running {} {}",
+            env!("CARGO_PKG_NAME"),
             env!("CARGO_PKG_VERSION"),
             app.name,
             app.version

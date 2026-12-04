@@ -24,9 +24,9 @@ use alloc::{format, string::String, vec, vec::Vec};
 use core::fmt::Debug;
 
 use log::{debug, error, info};
-use mseq_app::mseq_core::{Context, DeteTrack, Instruction, MidiMessage, MidiNote, Note, Track};
-use mseq_app::objshelf::{self, Handle, ObjShelf, Storable, backend::Backend};
-use mseq_app::{App, Mode};
+use mseq_rt::mseq_core::{Context, DeteTrack, Instruction, MidiMessage, MidiNote, Note, Track};
+use mseq_rt::objshelf::{self, Handle, ObjShelf, Storable, backend::Backend};
+use mseq_rt::{App, Mode};
 
 /// The names of the objects in the store.
 const TRACK: &str = "demo/track";
@@ -63,7 +63,7 @@ where
     fn new(store: &mut ObjShelf<B>) -> Self {
         let track = stored(store, TRACK, default_track);
         let key = stored(store, KEY, || Note::C);
-        mseq_app::flush();
+        mseq_rt::flush();
         let mut demo = Self {
             track,
             key,
@@ -71,7 +71,7 @@ where
             playing_key: Note::C,
             key_unsaved: false,
             reload_wanted: false,
-            random: mseq_app::seed(),
+            random: mseq_rt::seed(),
             quit: false,
         };
         demo.reload(store);
@@ -128,7 +128,7 @@ where
     }
 
     fn screen(&self, context: &Context) -> String {
-        let mode = match mseq_app::mode() {
+        let mode = match mseq_rt::mode() {
             Mode::Master => "Master",
             Mode::Slave => "Slave",
         };
@@ -172,7 +172,7 @@ impl Demo {
                 Ok(Some(())) => {
                     debug!("Key {key} saved at the next flush");
                     self.key_unsaved = false;
-                    mseq_app::flush();
+                    mseq_rt::flush();
                 }
                 // A flush is writing it: next time.
                 Ok(None) => return,

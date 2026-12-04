@@ -1,5 +1,5 @@
 //! The same app, run by desktop mseq: what the board must play. It runs as any app does on the
-//! desktop, through mseq_app's desktop runner, which tells when mseq has initialized it.
+//! desktop, through mseq_rt's desktop runner, which tells when mseq has initialized it.
 
 use std::fs;
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use demo::Demo;
-use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
+use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
 
 use crate::midi;
 

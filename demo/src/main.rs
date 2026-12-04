@@ -1,21 +1,21 @@
 //! The demo's `main`, for both targets:
 //!
-//! - **On the desktop,** mseq_app's runner plays it on desktop mseq, with its store in
+//! - **On the desktop,** mseq_rt's runner plays it on desktop mseq, with its store in
 //!   `target/store` and its screen in the terminal: `cargo run -- [<out port> <in port>]`. Without
 //!   port numbers, mseq lists the ports and asks. The log goes to stderr, at `RUST_LOG`'s level,
 //!   `info` by default, and `SEED` sets the seed.
-//! - **On the board,** mseq_app's kernel runs it: `cargo board` builds the firmware, flashes
+//! - **On the board,** mseq_rt's kernel runs it: `cargo board` builds the firmware, flashes
 //!   it and shows its RTT log.
 
 #![cfg_attr(target_os = "none", no_std, no_main)]
 
 #[cfg(target_os = "none")]
-mseq_app::run!(demo::Demo);
+mseq_rt::run!(demo::Demo);
 
 #[cfg(not(target_os = "none"))]
-fn main() -> Result<(), mseq_app::desktop::Error> {
+fn main() -> Result<(), mseq_rt::desktop::Error> {
     use demo::Demo;
-    use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
+    use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
 
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let ports = std::env::args()

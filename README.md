@@ -1,4 +1,4 @@
-# mseq_app
+# mseq_rt
 
 Write an [mseq](https://crates.io/crates/mseq) app once, and run it on the desktop or on the MSeq
 board, the MIDI sequencer PCB of [mseq_pcb](https://github.com/MF-Room/mseq_pcb) (STM32F413CHU6).
@@ -46,7 +46,7 @@ pub fn seed() -> u64;    // random, to seed the app's own generator
 ```
 
 `B` is the store's backend: implement `App` for any `B`, and the same app runs on both platforms.
-The platforms run it with `mseq_app::host`, which an app doesn't need: `Hosted`, the app with
+The platforms run it with `mseq_rt::host`, which an app doesn't need: `Hosted`, the app with
 its store, is the `Conductor` they drive, and `Hosted::new` sets what `flush`, `mode` and `seed`
 give, from a `Platform`. An app built without it, as in a unit test, gets no flush, master mode and
 seed 0.
@@ -60,7 +60,7 @@ An app is one crate, for both targets:
 
 ```text
 my_seq/
-  Cargo.toml           mseq_app, and the board's profile
+  Cargo.toml           mseq_rt, and the board's profile
   .cargo/config.toml   the board's linker settings and runner, and the `cargo board` alias
   src/lib.rs           the app (no_std): implements `App`
   src/main.rs          desktop::run::<MySeq>(…) on the desktop, run!(MySeq) on the board
@@ -72,23 +72,23 @@ Its `main.rs`:
 #![cfg_attr(target_os = "none", no_std, no_main)]
 
 #[cfg(target_os = "none")]
-mseq_app::run!(my_seq::MySeq);
+mseq_rt::run!(my_seq::MySeq);
 
 #[cfg(not(target_os = "none"))]
-fn main() -> Result<(), mseq_app::desktop::Error> {
-    use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
+fn main() -> Result<(), mseq_rt::desktop::Error> {
+    use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
     let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
     let config = Config::new("store");
     desktop::run::<my_seq::MySeq>(config, None, vec![input])
 }
 ```
 
-`cargo run` runs it on the desktop, and `cargo board` on the board. The dependency on mseq_app is
+`cargo run` runs it on the desktop, and `cargo board` on the board. The dependency on mseq_rt is
 the same for both: it builds the desktop runner for the host and the kernel for the board. The rest
 is for the board, and in the app because cargo never takes it from a dependency:
 
 * **Linking and running:** a `[target.thumbv7em-none-eabihf]` section of `.cargo/config.toml`, which
-  applies to the board only, links with flip-link and `-Tlink.x` (mseq_app provides `memory.x`),
+  applies to the board only, links with flip-link and `-Tlink.x` (mseq_rt provides `memory.x`),
   and runs with `probe-rs run --chip STM32F413CHUx`.
 * **Profile:** a `board` profile, from `release` with LTO and `opt-level = 2`. The `cargo board`
   alias is `run --target thumbv7em-none-eabihf --profile board`.
@@ -178,7 +178,7 @@ Clocks: the 25 MHz HSE crystal makes the 96 MHz system clock (and the 48 MHz of 
 make flash    # flash the demo only
 make rtt      # flash the demo, then show the RTT log
 make size     # sections of the demo's firmware
-make lint     # rustfmt and clippy: mseq_app for both targets, the demo for both, the tester
+make lint     # rustfmt and clippy: mseq_rt for both targets, the demo for both, the tester
 make test     # the desktop runner's tests
 make hil      # hardware-in-the-loop tests, see below
 ```
@@ -242,7 +242,7 @@ The kernel logs on RTT, which `make rtt` shows, one line per record: the seconds
 level, the source, then the message.
 
 ```text
-    0.000 INFO  kernel    mseq_app 0.1.0 running demo 0.1.0
+    0.000 INFO  kernel    mseq_rt 0.1.0 running demo 0.1.0
     0.000 INFO  kernel    STM32F413 36363738303351010024003E, reset: software
     0.000 INFO  kernel    Master mode from SW3, seed 0x3f2f1f378efb0057 from the RNG
     0.307 INFO  store     Mounted in 307 ms: 6 objects, 2340 of 217620 bytes used, most worn sector at 2 of 100000 erases

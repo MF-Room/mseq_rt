@@ -1,4 +1,4 @@
-//! # mseq_app
+//! # mseq_rt
 //!
 //! Write an [mseq](https://crates.io/crates/mseq) app once, and run it on the desktop or on the
 //! MSeq board.
@@ -28,9 +28,9 @@
 //! A note on every beat, and the beat on the screen:
 //!
 //! ```
-//! use mseq_app::mseq_core::{Context, Instruction, MidiNote, Note};
-//! use mseq_app::objshelf::{ObjShelf, backend::Backend};
-//! use mseq_app::App;
+//! use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note};
+//! use mseq_rt::objshelf::{ObjShelf, backend::Backend};
+//! use mseq_rt::App;
 //!
 //! pub struct Beat;
 //!
@@ -68,11 +68,11 @@
 //! #![cfg_attr(target_os = "none", no_std, no_main)]
 //!
 //! #[cfg(target_os = "none")]
-//! mseq_app::run!(my_seq::MySeq);
+//! mseq_rt::run!(my_seq::MySeq);
 //!
 //! #[cfg(not(target_os = "none"))]
-//! fn main() -> Result<(), mseq_app::desktop::Error> {
-//!     use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
+//! fn main() -> Result<(), mseq_rt::desktop::Error> {
+//!     use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
 //!     let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
 //!     let config = Config::new("store");
 //!     desktop::run::<my_seq::MySeq>(config, None, vec![input])

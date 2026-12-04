@@ -15,16 +15,16 @@
 //! # Example
 //!
 //! ```no_run
-//! # use mseq_app::App;
-//! # use mseq_app::mseq_core::{Context, Instruction};
-//! # use mseq_app::objshelf::{ObjShelf, backend::Backend};
+//! # use mseq_rt::App;
+//! # use mseq_rt::mseq_core::{Context, Instruction};
+//! # use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 //! # struct MyApp;
 //! # impl<B: Backend> App<B> for MyApp {
 //! #     fn new(_: &mut ObjShelf<B>) -> Self { MyApp }
 //! #     fn init(&mut self, _: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> { vec![] }
 //! #     fn update(&mut self, _: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> { vec![] }
 //! # }
-//! use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
+//! use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
 //!
 //! fn main() -> Result<(), desktop::Error> {
 //!     // One input, for the app's controls: master mode, on the desktop's own clock.

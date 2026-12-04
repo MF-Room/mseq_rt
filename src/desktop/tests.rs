@@ -208,7 +208,7 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new(name: &str) -> Self {
-        let dir = env::temp_dir().join(format!("mseq_app-{}-{name}", process::id()));
+        let dir = env::temp_dir().join(format!("mseq_rt-{}-{name}", process::id()));
         let _ = fs::remove_dir_all(&dir);
         Self(dir)
     }

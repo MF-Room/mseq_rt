@@ -40,7 +40,7 @@ program:
 size:
 	cd demo && cargo size $(BOARD) -- -A
 
-# mseq_app for the desktop and for the board, then the demo on both, then the tester, each from its
+# mseq_rt for the desktop and for the board, then the demo on both, then the tester, each from its
 # own directory.
 lint:
 	cargo fmt --check
