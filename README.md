@@ -21,9 +21,6 @@ in the background, the same screen. The crate builds the platform of its target:
 | The screen | printed in the terminal | the OLED |
 | MIDI | the ports of the operating system | MIDI IN 1 and 2, MIDI OUT |
 
-## TODO
-* Port [julien_seq](https://github.com/MF-Room/julien_seq) onto mseq_app, and so onto the board.
-
 ## The contract
 
 ```rust
