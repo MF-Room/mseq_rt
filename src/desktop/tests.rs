@@ -213,8 +213,8 @@ impl Dir {
 
     fn config(&self) -> Config {
         Config {
-            store: self.0.clone(),
             show_screen: false,
+            ..Config::new(self.0.clone())
         }
     }
 
@@ -255,6 +255,25 @@ fn start(dir: &Dir) -> Session<Probe> {
 /// The objects the store holds on disk, as of its last write.
 fn objects_on_disk(session: &Session<Probe>) -> usize {
     objshelf::usage(&mut StoreLock(&session.hosted)).objects
+}
+
+#[test]
+fn ready_is_told_once_the_app_is_initialized() {
+    let _serial = serial();
+    let dir = Dir::new("ready");
+    let (ready, told) = mpsc::channel();
+    let config = Config {
+        ready: Some(ready),
+        ..dir.config()
+    };
+    let session = Session::<Probe>::start(config, Mode::Master).unwrap();
+    assert!(
+        told.try_recv().is_err(),
+        "not before mseq initializes the app"
+    );
+    let _run = Loop::new(&session);
+    assert!(told.try_recv().is_ok(), "once it has");
+    session.finish();
 }
 
 #[test]

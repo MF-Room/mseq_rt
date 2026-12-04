@@ -29,7 +29,7 @@
 //! fn main() -> Result<(), desktop::Error> {
 //!     // One input, for the app's controls: master mode, on the desktop's own clock.
 //!     let controls = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
-//!     let config = Config { store: "store".into(), show_screen: true };
+//!     let config = Config::new("store");
 //!     // `None`: mseq lists the MIDI outputs and asks for one.
 //!     desktop::run::<MyApp>(config, None, vec![controls])
 //! }
@@ -54,7 +54,7 @@ use crate::host::{Hosted, Platform};
 use crate::{App, CACHE_BYTES, Mode, STORE_BYTES};
 use terminal::ScreenMsg;
 
-/// How [`run`] runs the app.
+/// How [`run`] runs the app: [`Config::new`], then any field to change.
 #[derive(Clone, Debug)]
 pub struct Config {
     /// Directory of the store, created if missing: what the NOR flash is on the board. Nothing else
@@ -63,6 +63,20 @@ pub struct Config {
     /// Whether to print the app's screen in the terminal, at the top of it, whenever it changes.
     /// Output that is not a terminal gets each new screen after the last one.
     pub show_screen: bool,
+    /// Told once mseq has opened the MIDI ports and initialized the app: from then on, nothing sent
+    /// to its inputs is lost. For a caller that drives the inputs itself, as a test does.
+    pub ready: Option<Sender<()>>,
+}
+
+impl Config {
+    /// The store in `store`, the screen shown, and no one told when the app is ready.
+    pub fn new(store: impl Into<PathBuf>) -> Self {
+        Self {
+            store: store.into(),
+            show_screen: true,
+            ready: None,
+        }
+    }
 }
 
 /// Why [`run`] failed.
@@ -139,6 +153,7 @@ pub(crate) struct Session<A: App<FsBackend>> {
     hosted: Shared<A>,
     flusher: JoinHandle<()>,
     screen: Option<ScreenThread>,
+    ready: Option<Sender<()>>,
     /// Last, so that it is released last.
     claim: Claim,
 }
@@ -172,6 +187,7 @@ impl<A: App<FsBackend> + Send + 'static> Session<A> {
             hosted,
             flusher,
             screen,
+            ready: config.ready,
             claim,
         })
     }
@@ -181,6 +197,7 @@ impl<A: App<FsBackend> + Send + 'static> Session<A> {
         Locked {
             hosted: self.hosted.clone(),
             screen: self.screen.as_ref().map(|screen| screen.screens.clone()),
+            ready: self.ready.clone(),
         }
     }
 
@@ -191,6 +208,7 @@ impl<A: App<FsBackend> + Send + 'static> Session<A> {
             hosted,
             flusher,
             screen,
+            ready: _,
             claim,
         } = self;
         // Closes the channel: the thread ends once the requests made are served.
@@ -276,6 +294,8 @@ impl<A: App<FsBackend>> objshelf::Mutex for StoreLock<'_, A> {
 pub(crate) struct Locked<A: App<FsBackend>> {
     hosted: Shared<A>,
     screen: Option<Sender<ScreenMsg>>,
+    /// [`Config::ready`], told after the first `init`.
+    ready: Option<Sender<()>>,
 }
 
 impl<A: App<FsBackend>> Locked<A> {
@@ -298,6 +318,10 @@ impl<A: App<FsBackend>> Conductor for Locked<A> {
         };
         let instructions = hosted.init(context);
         self.show(hosted, context);
+        // mseq opens the ports before it initializes the app.
+        if let Some(ready) = self.ready.take() {
+            let _ = ready.send(());
+        }
         instructions
     }
 

@@ -83,7 +83,7 @@ mseq_app::run!(my_seq::MySeq);
 fn main() -> Result<(), mseq_app::desktop::Error> {
     use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
     let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
-    let config = Config { store: "store".into(), show_screen: true };
+    let config = Config::new("store");
     desktop::run::<my_seq::MySeq>(config, None, vec![input])
 }
 ```
@@ -129,7 +129,8 @@ sent on, a minor third up. Its screen shows the mode (from `mode`), the tempo, t
 
 ## On the desktop
 
-`desktop::run(config, out_port, midi_in)` does on the desktop what the board does:
+`desktop::run(config, out_port, midi_in)`, with `config` from `Config::new(store directory)`, does on
+the desktop what the board does:
 
 * **Inputs:** `handle_input` gets the inputs' ids in the order of `midi_in`. An input marked `slave`
   is the clock source, and the mode is then slave.
@@ -138,6 +139,8 @@ sent on, a minor third up. Its screen shows the mode (from `mode`), the tempo, t
 * **The screen:** with `config.show_screen`, the app's text is printed in a box of the board's size
   whenever it changes, redrawn in place in a terminal.
 * **Seed:** random, from the operating system.
+* **Ready:** `config.ready`, if set, is told once mseq has opened the ports and initialized the app,
+  for a caller that drives the inputs itself, as the tester does.
 
 ## On the board
 
@@ -254,9 +257,9 @@ play the same, tick for tick (`make hil` checks it). The differences:
 `cargo test` (or `make test`) tests the desktop runner, without MIDI ports: its conductor is driven
 through mseq_core's run loop.
 
-`make hil` (or `scripts/hil.sh [master|slave|store]...`) runs the demo on the board against desktop
-mseq running it too, through [`tester/`](tester), a host tool. Logs and captures go to
-`target/hil/`.
+`make hil` (or `scripts/hil.sh [master|slave|store]...`) runs the demo on the board against the
+demo on the desktop, run by `desktop::run` as any app is, through [`tester/`](tester), a host tool.
+Logs and captures go to `target/hil/`.
 
 * **master:** both play on their own clocks, echo the same notes, then quit.
   * Checks:

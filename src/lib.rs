@@ -74,7 +74,7 @@
 //! fn main() -> Result<(), mseq_app::desktop::Error> {
 //!     use mseq_app::desktop::{self, Config, Ignore, MidiInParam};
 //!     let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
-//!     let config = Config { store: "store".into(), show_screen: true };
+//!     let config = Config::new("store");
 //!     desktop::run::<my_seq::MySeq>(config, None, vec![input])
 //! }
 //! ```

@@ -2015,9 +2015,7 @@ dependencies = [
  "clap",
  "demo",
  "midir",
- "mseq",
  "mseq_app",
- "objshelf",
 ]
 
 [[package]]

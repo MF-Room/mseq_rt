@@ -27,9 +27,6 @@ fn main() -> Result<(), mseq_app::desktop::Error> {
         port: ports.get(1).copied(),
         slave: false,
     };
-    let config = Config {
-        store: concat!(env!("CARGO_MANIFEST_DIR"), "/target/store").into(),
-        show_screen: true,
-    };
+    let config = Config::new(concat!(env!("CARGO_MANIFEST_DIR"), "/target/store"));
     desktop::run::<Demo>(config, ports.first().copied(), vec![input])
 }

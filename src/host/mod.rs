@@ -8,9 +8,6 @@
 //!    the app;
 //! 3. drives the [`Hosted`], a `Conductor`, through mseq_core's steps;
 //! 4. writes the store's changes when the app asks, and shows its screen.
-//!
-//! The repository's tester also uses it: its desktop side runs the demo on desktop mseq without
-//! `desktop::run`, so that it knows when mseq has opened its MIDI ports.
 
 mod hosted;
 
