@@ -109,8 +109,11 @@ and `'static`, on both platforms.
 
 [`demo/`](demo) plays a track from its store, in a key also kept there. CC 20 moves the key up a
 semitone and saves it, CC 22 moves it to another key at random (seeded with `seed`) and saves it,
-CC 21 reads both from the store again, and CC 108 quits. The notes received on either input are
-sent on, a minor third up. Its screen shows the mode (from `mode`), the tempo, the beat and the key:
+CC 21 reads both from the store again, and CC 108 quits. While a flush writes the key, the store is
+busy with it, for up to a few hundred ms when the flash erases a sector: a new key plays at once
+and is saved once the store is free, and a reload waits, so no CC is lost. The notes received on
+either input are sent on, a minor third up. Its screen shows the mode (from `mode`), the tempo, the
+beat and the key:
 
 ```text
 ┌─────────────────────┐

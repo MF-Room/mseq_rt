@@ -7,7 +7,11 @@
 //! - CC 22 moves the key to another one, at random, and saves it: the generator is seeded with
 //!   the platform's seed, so each run picks differently.
 //! - CC 21 reads the track and the key from the store again.
-//! - CC 108 quits.
+//! - CC 108 quits, once the key is saved.
+//!
+//! The store is busy with an object while a flush writes it: a few ms, or a few hundred when the
+//! flash must erase a sector first. A new key plays at once, and is saved once the store can take
+//! it; a reload waits for it too. The demo tries again on each call, so no CC is lost.
 //!
 //! Notes from either input are sent on a minor third up, even while paused. The screen shows the
 //! platform's mode, the tempo, the beat and the key.
@@ -19,7 +23,7 @@ extern crate alloc;
 use alloc::{format, string::String, vec, vec::Vec};
 use core::fmt::Debug;
 
-use log::{error, info, warn};
+use log::{debug, error, info};
 use mseq_app::mseq_core::{Context, DeteTrack, Instruction, MidiMessage, MidiNote, Note, Track};
 use mseq_app::objshelf::{self, Handle, ObjShelf, Storable, backend::Backend};
 use mseq_app::{App, Mode};
@@ -39,9 +43,14 @@ pub struct Demo {
     /// What plays: the stored track, transposed to the stored key.
     playing: DeteTrack,
     playing_key: Note,
+    /// `playing_key` is not in the store yet: it was busy.
+    key_unsaved: bool,
+    /// A reload asked for while the store was busy, or before the key was saved.
+    reload_wanted: bool,
     /// The state of the generator that picks a random key.
     random: u64,
-    /// Asked for in `handle_input`, which can't change the context: done by the next `update`.
+    /// Asked for in `handle_input`, which can't change the context: done by the next `update`
+    /// that finds the key saved.
     quit: bool,
 }
 
@@ -60,6 +69,8 @@ where
             key,
             playing: DeteTrack::default(),
             playing_key: Note::C,
+            key_unsaved: false,
+            reload_wanted: false,
             random: mseq_app::seed(),
             quit: false,
         };
@@ -73,8 +84,9 @@ where
         vec![]
     }
 
-    fn update(&mut self, context: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> {
-        if self.quit {
+    fn update(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction> {
+        self.catch_up(store);
+        if self.quit && !self.key_unsaved {
             context.quit();
             return vec![];
         }
@@ -88,6 +100,7 @@ where
         _context: &Context,
         store: &mut ObjShelf<B>,
     ) -> Vec<Instruction> {
+        self.catch_up(store);
         let midi_message = match input {
             MidiMessage::NoteOn { channel, note } => MidiMessage::NoteOn {
                 channel,
@@ -136,23 +149,57 @@ where
 }
 
 impl Demo {
-    /// Reads the track and the key from the store, into what plays.
+    /// Reads the track and the key from the store, into what plays: now, or once the store can.
     fn reload<B: Backend>(&mut self, store: &mut ObjShelf<B>)
     where
         B::Error: Debug,
     {
-        let track = objshelf::with(store, &self.track, DeteTrack::clone);
-        let key = objshelf::with(store, &self.key, |key| *key);
-        match (track, key) {
-            (Ok(Some(mut track)), Ok(Some(key))) => {
-                track.transpose(Some(key));
-                info!("Playing {} in {key}", track.get_name());
-                self.playing = track;
-                self.playing_key = key;
+        self.reload_wanted = true;
+        self.catch_up(store);
+        if self.reload_wanted {
+            debug!("Store busy: reloading once it is free");
+        }
+    }
+
+    /// Does what the store was too busy for: saves the key, then reloads.
+    fn catch_up<B: Backend>(&mut self, store: &mut ObjShelf<B>)
+    where
+        B::Error: Debug,
+    {
+        if self.key_unsaved {
+            let key = self.playing_key;
+            match objshelf::with_mut(store, &self.key, |stored| *stored = key) {
+                Ok(Some(())) => {
+                    debug!("Key {key} saved at the next flush");
+                    self.key_unsaved = false;
+                    mseq_app::flush();
+                }
+                // A flush is writing it: next time.
+                Ok(None) => return,
+                Err(e) => {
+                    error!("Store: key {key} not saved: {e:?}");
+                    self.key_unsaved = false;
+                }
             }
-            (Err(e), _) | (_, Err(e)) => error!("Store: {e:?}"),
-            // A flush is writing one of them: they are back once it is done.
-            _ => warn!("Store busy: nothing reloaded"),
+        }
+        if self.reload_wanted {
+            let track = objshelf::with(store, &self.track, DeteTrack::clone);
+            let key = objshelf::with(store, &self.key, |key| *key);
+            match (track, key) {
+                (Ok(Some(mut track)), Ok(Some(key))) => {
+                    track.transpose(Some(key));
+                    info!("Playing {} in {key}", track.get_name());
+                    self.playing = track;
+                    self.playing_key = key;
+                    self.reload_wanted = false;
+                }
+                (Err(e), _) | (_, Err(e)) => {
+                    error!("Store: nothing reloaded: {e:?}");
+                    self.reload_wanted = false;
+                }
+                // A flush is writing one of them: next time.
+                _ => {}
+            }
         }
     }
 
@@ -173,24 +220,20 @@ impl Demo {
         self.change_key(store, semitones as u8);
     }
 
-    /// Moves the key up `semitones`, less than an octave, and saves it.
+    /// Moves the key up `semitones`, less than an octave: it plays at once, and is saved now or
+    /// once the store can take it.
     fn change_key<B: Backend>(&mut self, store: &mut ObjShelf<B>, semitones: u8)
     where
         B::Error: Debug,
     {
-        let key = objshelf::with_mut(store, &self.key, |key| {
-            *key = Note::from((u8::from(*key) + semitones) % 12);
-            *key
-        });
-        match key {
-            Ok(Some(key)) => {
-                self.playing.transpose(Some(key));
-                self.playing_key = key;
-                info!("Key {key}, saved at the next flush");
-                mseq_app::flush();
-            }
-            Ok(None) => warn!("Store busy: key not changed"),
-            Err(e) => error!("Store: {e:?}"),
+        let key = Note::from((u8::from(self.playing_key) + semitones) % 12);
+        self.playing.transpose(Some(key));
+        self.playing_key = key;
+        info!("Key {key}");
+        self.key_unsaved = true;
+        self.catch_up(store);
+        if self.key_unsaved {
+            debug!("Store busy: key {key} saved once it is free");
         }
     }
 }
