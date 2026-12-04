@@ -22,8 +22,6 @@ in the background, the same screen. The crate builds the platform of its target:
 | MIDI | the ports of the operating system | MIDI IN 1 and 2, MIDI OUT |
 
 ## TODO
-* Screen: an SSD1309 driver. The board's `screen` task already draws the app's screen text on the
-  canvas when it changes; only sending it to the screen is missing.
 * Port [julien_seq](https://github.com/MF-Room/julien_seq) onto mseq_app, and so onto the board.
 
 ## The contract
@@ -163,7 +161,7 @@ the desktop what the board does:
 | Master/slave switch (SW3) | PA1 | MST pulls it low, SLV high |
 | NOR flash (W25Q16JV, 2 MiB), the store | PB13 SCK, PB14 MISO, PB15 MOSI, PB12 CS | SPI2 |
 | FRAM (MB85RS256B), unused | PB10 CS, pulled up | SPI2 |
-| Screen (SSD1309 OLED, 128 × 64, header J1) | PB6 SCL, PB7 SDA | I2C1, no driver yet |
+| Screen (SSD1309 OLED, 128 × 64, header J1) | PB6 SCL, PB7 SDA | I2C1, 400 kHz, pulled up on the module |
 | USB-C serial (CP2102N), to flash through the bootloader | PA9 TX, PA10 RX | USART1 |
 
 Clocks: the 25 MHz HSE crystal makes the 96 MHz system clock (and the 48 MHz of the RNG), and the
@@ -216,6 +214,14 @@ board:
   `SEED` at build time.
 * **Screen:** the `screen` task takes the app's screen text every 50 ms, under the lock, and draws
   it on the 128 × 64 canvas when it changes, in a 6 × 10 font: 6 lines of 21 characters.
+  * **Sending:** the SSD1309 keeps the image in its RAM, so the task sends only what changed. In
+    each of the 8 pages of 8 rows, it sends the columns from the first to the last that differ from
+    what the OLED shows. A new beat in the demo is 6 to 22 bytes, under a millisecond at 400 kHz;
+    a whole frame is 1 KiB, about 25 ms. A failed send is tried again every 50 ms.
+  * **Without the module:** the module carries the I2C pull-ups, and the HAL's I2C waits on the
+    bus without a timeout. So at boot the kernel checks that both lines are idle high, and runs
+    without a screen if they are not. Unplugging the module while the board runs would hang the
+    tasks of priority 1: the screen, the store's flush, and the shutdown.
 
 ### The store
 
@@ -275,7 +281,7 @@ level, the source, then the message.
 | `slave_transport` | 3 | async | Slave mode: applies MIDI IN 1's transport, ticks on its Clock, measures its BPM |
 | `handle_input` | 2 | async | Hands the app the channel messages of both inputs |
 | `flush` | 1 | spare interrupt | Writes the store's changes to the NOR flash |
-| `screen` | 1 | async | Redraws the screen's canvas when the app's screen text changes |
+| `screen` | 1 | async | Draws the app's screen text when it changes, and sends the OLED the bytes that changed |
 | `report_losses` | 1 | async | Logs what the MIDI inputs lost, once a second at most |
 | `shutdown` | 1 | async | Once the app quit: flushes the store, lets MIDI OUT drain, and halts |
 

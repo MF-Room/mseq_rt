@@ -1,7 +1,7 @@
 //! The MSeq board's kernel: runs an app on the board (STM32F413CHU6, 25 MHz HSE crystal,
 //! 32.768 kHz LSE crystal), as the desktop runner runs it on desktop mseq: the same steps of
 //! mseq_core in the same order, in master mode (`run_master`) or in slave mode (`run_slave`), with
-//! the app's store on the NOR flash and its screen text drawn for the OLED.
+//! the app's store on the NOR flash and its screen text on the OLED.
 //!
 //! Built for the board's target only. The app's firmware names the app with [`run!`](crate::run),
 //! and the kernel brings the rest: the RTIC tasks below, the allocator, the logger (RTT) and the
@@ -17,7 +17,7 @@
 //! | `slave_transport` | 3 | async | Slave mode: applies MIDI IN 1's transport, ticks on its Clock, measures its BPM, and clears it 500 ms after its last Clock |
 //! | `handle_input` | 2 | async | Hands the app the channel messages of both inputs |
 //! | `flush` | 1 | DMA1_STREAM1 | Writes the store's changes to the NOR flash. A spare interrupt: no DMA is used |
-//! | `screen` | 1 | async | Redraws the screen's canvas when the app's screen text changes |
+//! | `screen` | 1 | async | Draws the app's screen text when it changes, and sends the OLED the bytes that changed |
 //! | `report_losses` | 1 | async | Logs what the MIDI inputs lost (bad bytes, dropped messages), once a second at most |
 //! | `uptime_overflow` | 1 | TIM5 | Counts the overflows of the logs' clock, every 71.6 minutes |
 //! | `shutdown` | 1 | async | Once the app quit: flushes the store, lets MIDI OUT drain, and halts |
@@ -62,6 +62,7 @@ mod exit;
 mod heap;
 mod hosting;
 mod midi;
+mod oled;
 mod options;
 mod rtc_clock;
 mod rtt_logger;
@@ -112,7 +113,7 @@ pub mod __private {
     dispatchers = [ADC, DMA1_STREAM0, DMA2_STREAM5],
 )]
 mod app {
-    use log::info;
+    use log::{info, trace, warn};
     use mseq_core::{InputQueue, MidiMessage};
     use rand_core::RngCore;
     use rtic_monotonics::systick::prelude::*;
@@ -138,7 +139,7 @@ mod app {
     use crate::board::rtc_clock::{self, MasterClock, Timestamp};
     use crate::board::rtt_logger::{LOG_LEVEL, RttLogger};
     use crate::board::sequencer::{Sequencer, Step};
-    use crate::board::{chip, exit, heap, options, shelf, time};
+    use crate::board::{chip, exit, heap, oled, options, shelf, time};
     use crate::host::Platform;
 
     // SysTick at 100 Hz, for the timeout of `slave_transport` and the screen's refresh, which
@@ -157,6 +158,11 @@ mod app {
     const SCREEN_PERIOD: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_millis(50);
 
+    /// How long the OLED module takes to settle after power-up, its boost converter and its reset:
+    /// what the test bench waits.
+    const OLED_POWER_UP: <Mono as Timebase>::Duration =
+        <Mono as Timebase>::Duration::from_millis(100);
+
     /// How often, at most, what the MIDI inputs lost is reported.
     const LOSS_REPORT_PERIOD: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_secs(1);
@@ -173,6 +179,8 @@ mod app {
         out: OutPort,
         /// `Some` in master mode.
         master: Option<MasterClock>,
+        /// `None` without an OLED module.
+        oled_bus: Option<oled::Bus>,
     }
 
     #[init(local = [
@@ -256,6 +264,7 @@ mod app {
             &mut delay,
             request_flush,
         );
+        let oled_bus = oled::bus(dp.I2C1, gpiob.pb6, gpiob.pb7, &mut rcc, &mut delay);
         let app = hosting::new_app(shelf, Platform::new(request_flush, mode, seed));
         let seq = Sequencer::new(app, MidiOut::new(out_producer), mode);
 
@@ -290,6 +299,7 @@ mod app {
                 in2: InPort::new(rx2, MIDI_IN_2, inputs, None),
                 out: OutPort::new(tx, out_consumer),
                 master,
+                oled_bus,
             },
         )
     }
@@ -426,18 +436,44 @@ mod app {
         shelf::flush(&mut cx.shared.seq);
     }
 
-    /// Redraws the canvas when the app's screen text changes. The text is taken under the lock, and
-    /// drawn outside of it.
-    #[task(priority = 1, local = [canvas: Canvas = Canvas::new()], shared = [seq])]
+    /// Draws the app's screen text on the canvas when it changes, and sends the OLED the bytes
+    /// that changed. The text is taken under the lock, and drawn and sent outside of it. A failed
+    /// send is tried again every period.
+    #[task(priority = 1, local = [canvas: Canvas = Canvas::new(), oled_bus], shared = [seq])]
     async fn screen(mut cx: screen::Context) {
+        // Mono counts from boot.
+        Mono::delay_until(<Mono as Timebase>::Instant::from_ticks(0) + OLED_POWER_UP).await;
+        let mut panel = cx.local.oled_bus.take().and_then(oled::connect);
         let mut shown = None;
+        let mut sent = false;
+        let mut failing = false;
         let mut next = Mono::now();
         loop {
             let text = cx.shared.seq.lock(|seq| seq.app().screen(seq.context()));
             if shown.as_ref() != Some(&text) {
                 cx.local.canvas.draw_text(&text);
-                // No screen driver yet: the canvas holds what it will send.
                 shown = Some(text);
+                sent = false;
+            }
+            if let Some(panel) = panel.as_mut()
+                && !sent
+            {
+                match panel.show(cx.local.canvas.frame()) {
+                    Ok(bytes) => {
+                        trace!(target: "screen", "Sent {bytes} bytes");
+                        if failing {
+                            info!(target: "screen", "Sending again");
+                        }
+                        sent = true;
+                        failing = false;
+                    }
+                    Err(e) => {
+                        if !failing {
+                            warn!(target: "screen", "Send failed: {e:?}, trying again");
+                        }
+                        failing = true;
+                    }
+                }
             }
             next += SCREEN_PERIOD;
             Mono::delay_until(next).await;

@@ -12,16 +12,15 @@ use embedded_graphics::{
     text::{Baseline, Text},
 };
 
+use crate::board::driver::ssd1309::{Frame, PAGES, WIDTH};
 use crate::text_lines;
 
-const WIDTH: usize = 128;
-const HEIGHT: usize = 64;
+const HEIGHT: usize = PAGES * 8;
 
-/// The frame, in the layout of the SSD1309 controller of the PCB's OLED: 8 pages of 8 rows, each
-/// a byte per column, whose bit `n` is the page's row `n`. Sending it to the screen is then a plain
-/// copy.
+/// The frame, in the layout of the RAM of the SSD1309, the controller of the PCB's OLED, which
+/// then takes it as is.
 pub struct Canvas {
-    pages: [u8; WIDTH * HEIGHT / 8],
+    frame: Frame,
 }
 
 /// The height of a line of text: the font's.
@@ -30,8 +29,12 @@ const LINE_HEIGHT: i32 = 10;
 impl Canvas {
     pub const fn new() -> Self {
         Self {
-            pages: [0; WIDTH * HEIGHT / 8],
+            frame: [[0; WIDTH]; PAGES],
         }
+    }
+
+    pub fn frame(&self) -> &Frame {
+        &self.frame
     }
 
     /// Draws the app's screen text, alone: the lines that the screen shows (see
@@ -68,7 +71,7 @@ impl DrawTarget for Canvas {
             if x >= WIDTH || y >= HEIGHT {
                 continue;
             }
-            let byte = &mut self.pages[y / 8 * WIDTH + x];
+            let byte = &mut self.frame[y / 8][x];
             let bit = 1 << (y % 8);
             match color {
                 BinaryColor::On => *byte |= bit,
@@ -79,10 +82,11 @@ impl DrawTarget for Canvas {
     }
 
     fn clear(&mut self, color: BinaryColor) -> Result<(), Infallible> {
-        self.pages.fill(match color {
+        let byte = match color {
             BinaryColor::On => 0xFF,
             BinaryColor::Off => 0x00,
-        });
+        };
+        self.frame = [[byte; WIDTH]; PAGES];
         Ok(())
     }
 }
