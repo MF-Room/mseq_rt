@@ -137,6 +137,11 @@ impl Outputs {
         Ok(())
     }
 
+    /// Sends to the board only.
+    pub fn send_board(&mut self, bytes: &[u8]) -> Result<()> {
+        Ok(self.0[0].send(bytes)?)
+    }
+
     /// Sends `count` Clocks at `bpm`, against absolute deadlines.
     pub fn clocks(&mut self, count: u32, bpm: u32) -> Result<()> {
         let period = Duration::from_secs(60) / (24 * bpm);

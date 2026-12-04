@@ -306,6 +306,11 @@ through mseq_core's run loop.
 demo on the desktop, run by `desktop::run` as any app is, through [`tester/`](tester), a host tool.
 Logs and captures go to `target/hil/`.
 
+Each scenario starts with the board's store in C, as the desktop's new store is: if a failed run or
+a session by hand left another key, the tester moves it to C first. The desktop gets the seed the
+board logs, so that the app's random choices are the same on both: `SEED=0x… make hil` builds the
+board with a run's seed, to replay it.
+
 * **master:** both play on their own clocks, echo the same notes, then quit.
   * Checks:
     * the track tick for tick against the desktop;
@@ -315,18 +320,21 @@ Logs and captures go to `target/hil/`.
     * Stop last, with no note left playing;
     * the halt.
 * **slave:** the tester clocks both with Start, Stop, Continue, a stopped clock, a restart while a
-  note plays and a tempo change, then quits them.
+  note plays and a tempo change, sends two CC 22, then quits them. The board's store keeps the key
+  CC 22 drew.
   * Checks:
     * nothing sent before the clock source's Start;
     * the same Clocks;
     * the same transport;
     * the same notes, tick for tick;
     * the downbeat on the first Clock after each Start and Continue;
+    * CC 22 moving both to the same random keys, from the same seed;
     * every note lasting its length, with no note-off of a note not playing;
     * the tempo measured, and unknown once the clock stops;
     * Stop last, with no note left playing.
-* **store:** over three boots, a key changed at runtime is saved by the flush task and played after
-  the next boot. The store is left as found.
+* **store:** over four boots, a key changed at runtime is saved by the flush task and played after
+  the next boot: a semitone up, back to C, at random by CC 22, then back to C. The store is left
+  in C.
 
 Requirements:
 * An STLink on the board.

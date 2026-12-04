@@ -34,6 +34,11 @@ impl Board {
         })
     }
 
+    /// What the firmware and probe-rs have logged so far.
+    pub fn log(&self) -> String {
+        fs::read_to_string(&self.log).unwrap_or_default()
+    }
+
     /// Waits until the firmware logs `text`, for at most `timeout`.
     pub fn wait_log(&self, text: &str, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;

@@ -3,18 +3,23 @@
 //! The tester drives the board's MIDI IN 1 and captures its MIDI OUT through the host's MIDI
 //! interface. It also runs the board's app through desktop mseq, on virtual ports, and feeds both
 //! the same input: the board must play what the desktop plays.
+//!
+//! Each scenario starts with the board's store in C, as the desktop's new store is: if a run that
+//! failed or a session by hand left another key, the tester moves it to C first. The desktop gets
+//! the seed the board logs, so that the app's random choices are the same on both.
 
 mod board;
 mod desktop;
 mod midi;
 mod transcript;
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 
 use board::Board;
@@ -37,11 +42,17 @@ const BOOTED_LOG: &str = "Ready";
 
 /// The demo app's CCs.
 const KEY_UP: [u8; 3] = [0xB0, 20, 127];
+const RANDOM_KEY: [u8; 3] = [0xB0, 22, 127];
 const QUIT: [u8; 3] = [0xB0, 108, 127];
 
-/// The demo's track, an arpeggio of C major 7 from C4, and its notes in the key a semitone up.
-const IN_C: [u8; 4] = [48, 52, 55, 59];
-const IN_C_SHARP: [u8; 4] = [49, 53, 56, 60];
+/// The keys, by semitones above C, as the demo logs them.
+const KEYS: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+/// The demo's track, an arpeggio of C major 7, by semitones above its key: C, E, G, B in C.
+const ARPEGGIO: [u8; 4] = [0, 4, 7, 11];
+/// The track's first note, in C: C4.
+const DOWNBEAT: u8 = 48;
 
 #[derive(Parser)]
 struct Cli {
@@ -97,12 +108,12 @@ fn master(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
     let board_out = Capture::port(&cli.out)?;
     let desktop_out = Capture::new_virtual(DESKTOP_OUT)?;
     let mut inputs = Outputs::open(&cli.in1, Some(DESKTOP_IN))?;
-    let mut board = boot(elf, &cli.logs.join("master.log"), &board_out)?;
+    let mut board = boot_in_c(cli, elf, "master", &board_out, &mut inputs)?;
     ensure!(
         board_out.wait_for(&[START], Duration::from_secs(2)),
         "The board sent no Start"
     );
-    let desktop = Desktop::start(DESKTOP_OUT, DESKTOP_IN, false)?;
+    let desktop = Desktop::start(DESKTOP_OUT, DESKTOP_IN, false, seed_of(&board)?)?;
     ensure!(
         desktop_out.wait_for(&[START], Duration::from_secs(2)),
         "Desktop mseq sent no Start"
@@ -176,7 +187,10 @@ fn slave(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
     let desktop_out = Capture::new_virtual(DESKTOP_OUT)?;
     let mut inputs = Outputs::open(&cli.in1, Some(DESKTOP_IN))?;
     let mut board = boot(elf, &cli.logs.join("slave.log"), &board_out)?;
-    let desktop = Desktop::start(DESKTOP_OUT, DESKTOP_IN, true)?;
+    // A slave plays nothing before its clock source starts: it can move to C now.
+    move_to_c(&board, &mut inputs)?;
+    let seed = seed_of(&board)?;
+    let desktop = Desktop::start(DESKTOP_OUT, DESKTOP_IN, true, seed)?;
     thread::sleep(Duration::from_millis(200));
     report.check(
         "Sends nothing before the clock source's Start, as the desktop",
@@ -202,9 +216,17 @@ fn slave(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
     // Stops with a note playing, for longer than the timeout: the tempo is unknown again.
     inputs.clocks(30, 120)?;
     thread::sleep(Duration::from_secs(1));
-    // Restarts while that note plays.
+    // Restarts while that note plays. Before the third beat and before the fourth, CC 22 moves
+    // the key at random, between two Clocks, for both to change it on the same tick: the same
+    // seed, the same keys. Not before: the first beat after the restart, 25 Clocks, measures the
+    // tempo.
     inputs.send(&[START])?;
     inputs.clocks(48, 140)?;
+    for _ in 0..2 {
+        inputs.send(&RANDOM_KEY)?;
+        thread::sleep(Duration::from_millis(5));
+        inputs.clocks(24, 140)?;
+    }
     // Quits on the next tick. The CC is handled apart from the clock, on the desktop as on the
     // board: it must be in before the next Clock for both to quit on the same tick.
     inputs.send(&QUIT)?;
@@ -240,7 +262,7 @@ fn slave(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
                 .transport()
                 .into_iter()
                 .filter(|(_, status)| [START, CONTINUE].contains(status))
-                .map(|(clock, _)| (clock + 1, (0, IN_C[0])))
+                .map(|(clock, _)| (clock + 1, (0, DOWNBEAT)))
                 .collect();
             let played: Vec<_> = transcript
                 .notes()
@@ -251,6 +273,39 @@ fn slave(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
             expect_eq(played, downbeats)
         }),
     );
+    report.check("CC 22 moves both to the same random keys", {
+        // The beats after the last Start: two in C, then one after each CC 22.
+        let beats = |transcript: &Transcript| -> Vec<u8> {
+            let restart = transcript
+                .transport()
+                .into_iter()
+                .filter(|&(_, status)| status == START)
+                .map(|(clock, _)| clock)
+                .next_back()
+                .unwrap_or(0);
+            let notes = transcript.notes().into_iter();
+            notes
+                .filter(|note| note.clock > restart)
+                .map(|note| note.key.1)
+                .collect()
+        };
+        let (board_beats, desktop_beats) = (beats(&board), beats(&desktop));
+        // Beat `i` of the bar plays its degree of the arpeggio, above the key.
+        let keys: Vec<u8> = board_beats
+            .iter()
+            .zip(ARPEGGIO.iter().cycle())
+            .map(|(note, degree)| (note + 12 - degree) % 12)
+            .collect();
+        let names: Vec<_> = keys.iter().map(|&key| KEYS[usize::from(key)]).collect();
+        println!("    Seed {seed:#018x}: beats in {}", names.join(", "));
+        let moved = keys.len() == 4
+            && board_beats[0] == DOWNBEAT
+            && keys[1] == 0
+            && keys[2] != keys[1]
+            && keys[3] != keys[2];
+        expect(moved, format!("beats {board_beats:?}, in {names:?}"))
+            .and(expect_eq(board_beats, desktop_beats))
+    });
     report.check(
         "Every note lasts its 12 Clocks, across Stop, Continue and Start",
         both(&board, &desktop, |transcript| {
@@ -304,32 +359,51 @@ fn slave(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
     Ok(())
 }
 
-/// A key changed at runtime is saved by the flush task, and played again after a reboot. The
-/// scenario leaves the store as it found it, in C.
+/// A key changed at runtime is saved by the flush task, and played again after a reboot: up a
+/// semitone, then 11 more, back to C, then at random by CC 22, then back to C. The scenario leaves
+/// the store in C.
 fn store(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
     let mut inputs = Outputs::open(&cli.in1, None)?;
-    for (run, (plays, key_ups, then)) in [
-        (IN_C, 1, IN_C_SHARP),
-        (IN_C_SHARP, 11, IN_C),
-        (IN_C, 0, IN_C),
+    // The key the last boot saved.
+    let mut saved = 0;
+    for (run, change) in [
+        Change::KeyUps(1),
+        Change::KeyUps(11),
+        Change::Random,
+        Change::BackToC,
     ]
     .into_iter()
     .enumerate()
     {
         let board_out = Capture::port(&cli.out)?;
-        let mut board = boot(elf, &cli.logs.join(format!("store-{run}.log")), &board_out)?;
+        let name = format!("store-{run}");
+        let mut board = if run == 0 {
+            boot_in_c(cli, elf, &name, &board_out, &mut inputs)?
+        } else {
+            boot(elf, &cli.logs.join(format!("{name}.log")), &board_out)?
+        };
         ensure!(
             board_out.wait_for(&[START], Duration::from_secs(2)),
             "The board sent no Start"
         );
         thread::sleep(Duration::from_millis(1500));
         let before = Transcript::new(&board_out.events()).notes_on(1);
-        for _ in 0..key_ups {
-            inputs.send(&KEY_UP)?;
+        let (cc, count) = match change {
+            Change::KeyUps(count) => (KEY_UP, count),
+            Change::Random => (RANDOM_KEY, 1),
+            Change::BackToC => (KEY_UP, (12 - saved) % 12),
+        };
+        for _ in 0..count {
+            inputs.send(&cc)?;
             thread::sleep(Duration::from_millis(50));
         }
         let changed = board_out.events().len();
         thread::sleep(Duration::from_millis(1500));
+        // A random key is known once drawn: the board logs it.
+        let key = match change {
+            Change::Random => logged_key(&board)?,
+            _ => (saved + count) % 12,
+        };
         inputs.send(&QUIT)?;
         report.check(
             &format!("Boot {}: halts after quitting", run + 1),
@@ -337,15 +411,35 @@ fn store(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
         );
         let after = Transcript::new(&board_out.events()[changed..]).notes_on(1);
         report.check(
-            &format!("Boot {}: plays in the key the last boot saved", run + 1),
-            in_key(&before, &plays),
+            &format!(
+                "Boot {}: plays in the key the last boot saved, {}",
+                run + 1,
+                KEYS[usize::from(saved)]
+            ),
+            in_key(&before, saved),
         );
+        let changed_to = match change {
+            Change::Random => "moves to a random key",
+            _ => "plays in the key it changed to",
+        };
         report.check(
-            &format!("Boot {}: plays in the key it changed to", run + 1),
-            in_key(&after, &then),
+            &format!("Boot {}: {changed_to}, {}", run + 1, KEYS[usize::from(key)]),
+            in_key(&after, key).and(expect(key != saved, "the key did not change".into())),
         );
+        saved = key;
     }
     Ok(())
+}
+
+/// What a boot of the store scenario does to the key.
+#[derive(Clone, Copy)]
+enum Change {
+    /// Moves it up this many semitones.
+    KeyUps(u8),
+    /// Moves it at random, by CC 22.
+    Random,
+    /// Moves it up to C.
+    BackToC,
 }
 
 /// Flashes and runs `elf`, with its RTT log in `log`, until its init is done.
@@ -364,6 +458,94 @@ fn boot(elf: &Path, log: &Path, board_out: &Capture) -> Result<Board> {
         "The board did not boot"
     );
     Ok(board)
+}
+
+/// Boots the board as [`boot`] does, in C: if its store holds another key, moves it to C, then
+/// boots it again, so that it plays in C from its first tick. A board in master mode starts
+/// playing as it boots.
+fn boot_in_c(
+    cli: &Cli,
+    elf: &Path,
+    name: &str,
+    board_out: &Capture,
+    inputs: &mut Outputs,
+) -> Result<Board> {
+    let log = cli.logs.join(format!("{name}.log"));
+    let mut board = boot(elf, &log, board_out)?;
+    if !move_to_c(&board, inputs)? {
+        return Ok(board);
+    }
+    // The app quits once the key is saved, and the board flushes the store before it halts.
+    inputs.send_board(&QUIT)?;
+    ensure!(board.wait_halt(QUIT_TIMEOUT)?, "The board did not quit");
+    drop(board);
+    fs::rename(&log, cli.logs.join(format!("{name}-to-c.log")))?;
+    let board = boot(elf, &log, board_out)?;
+    let key = logged_key(&board)?;
+    ensure!(
+        key == 0,
+        "The board plays in {} after moving to C",
+        KEYS[usize::from(key)]
+    );
+    Ok(board)
+}
+
+/// Moves the key of the board, booted, to C, by CC 20: whether it had to.
+fn move_to_c(board: &Board, inputs: &mut Outputs) -> Result<bool> {
+    let key = logged_key(board)?;
+    if key == 0 {
+        return Ok(false);
+    }
+    println!(
+        "    The board's store holds {}: moving it to C",
+        KEYS[usize::from(key)]
+    );
+    for _ in key..12 {
+        inputs.send_board(&KEY_UP)?;
+        thread::sleep(Duration::from_millis(50));
+    }
+    thread::sleep(Duration::from_millis(100));
+    let key = logged_key(board)?;
+    ensure!(
+        key == 0,
+        "The board is in {} after moving to C",
+        KEYS[usize::from(key)]
+    );
+    Ok(true)
+}
+
+/// The key the demo on the board last logged: the one it boots in, or the last it moved to.
+fn logged_key(board: &Board) -> Result<u8> {
+    let log = board.log();
+    let key = log
+        .lines()
+        .filter_map(|line| {
+            // The source, then the message, which may say "demo" too.
+            let (_, message) = line.split_once(" demo ")?;
+            let message = message.trim_start();
+            let rest = message
+                .strip_prefix("Playing demo in ")
+                .or_else(|| message.strip_prefix("Key "))?;
+            rest.split([' ', ',']).next()
+        })
+        .next_back()
+        .context("The board logged no key")?;
+    let index = KEYS
+        .iter()
+        .position(|name| *name == key)
+        .with_context(|| format!("The board logged the key {key:?}"))?;
+    Ok(index as u8)
+}
+
+/// The seed the board logs at boot.
+fn seed_of(board: &Board) -> Result<u64> {
+    let log = board.log();
+    let hex = log
+        .split(", seed 0x")
+        .nth(1)
+        .and_then(|rest| rest.get(..16))
+        .context("The board logged no seed")?;
+    u64::from_str_radix(hex, 16).with_context(|| format!("The board logged the seed {hex:?}"))
 }
 
 fn halts(board: &mut Board) -> Result<(), String> {
@@ -397,10 +579,19 @@ fn both(
     check(desktop).map_err(|failure| format!("desktop: {failure}"))
 }
 
-fn in_key(notes: &[u8], key: &[u8; 4]) -> Result<(), String> {
+/// Whether `notes`, some at least, are the track's in `key`, in semitones above C, in any octave.
+fn in_key(notes: &[u8], key: u8) -> Result<(), String> {
+    let in_key = |note: &u8| {
+        ARPEGGIO
+            .iter()
+            .any(|degree| (degree + key) % 12 == note % 12)
+    };
     expect(
-        !notes.is_empty() && notes.iter().all(|note| key.contains(note)),
-        format!("notes {notes:?}, expected among {key:?}"),
+        !notes.is_empty() && notes.iter().all(in_key),
+        format!(
+            "notes {notes:?}, expected the arpeggio in {}",
+            KEYS[usize::from(key)]
+        ),
     )
 }
 

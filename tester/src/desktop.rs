@@ -21,9 +21,9 @@ pub struct Desktop {
 
 impl Desktop {
     /// Runs the app on a new store, sending to the port named `out` and reading the port named
-    /// `input`, as its clock source if `slave`. Returns once mseq has initialized the app: its
-    /// ports are open by then, so that nothing sent to it after is lost.
-    pub fn start(out: &str, input: &str, slave: bool) -> Result<Self> {
+    /// `input`, as its clock source if `slave`, with `seed`. Returns once mseq has initialized the
+    /// app: its ports are open by then, so that nothing sent to it after is lost.
+    pub fn start(out: &str, input: &str, slave: bool, seed: u64) -> Result<Self> {
         let out = midi::output_index(out)?;
         let input = midi::input_index(input)?;
         let store = std::env::temp_dir().join(format!("mseq-tester-{}", std::process::id()));
@@ -32,6 +32,7 @@ impl Desktop {
         let config = Config {
             show_screen: false,
             ready: Some(ready),
+            seed: Some(seed),
             ..Config::new(store.clone())
         };
         let input = MidiInParam {
