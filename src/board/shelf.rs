@@ -30,9 +30,11 @@ use crate::board::sequencer::Sequencer;
 use crate::board::time;
 use crate::{CACHE_BYTES, STORE_BYTES};
 
+/// The board's NOR flash, a W25Q16JV on SPI2, that holds the store.
 pub type Flash = W25q16jv<ExclusiveDevice<Spi<SPI2>, PB12<Output>, NoDelay>>;
 /// The store's backend, which the app is generic over.
 pub type Backend = NorBackend<Flash>;
+/// The app's store, on the NOR flash.
 pub type Shelf = ObjShelf<Backend>;
 
 /// The part of the NOR the store takes: its first 64 sectors, `STORE_BYTES`. Mounting

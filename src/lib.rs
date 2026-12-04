@@ -23,6 +23,9 @@
 //! [`mseq_core`] and [`objshelf`], so that the app and the platforms use the same versions of the
 //! types they share.
 //!
+//! The [README](https://github.com/MF-Room/mseq_rt#readme) has a schematic of what an app gets the
+//! same on both platforms, and of how each provides it.
+//!
 //! ## Example
 //!
 //! A note on every beat, and the beat on the screen:
@@ -82,9 +85,11 @@
 //! `cargo run` runs it on the desktop. For the board, its `.cargo/config.toml` links the firmware
 //! with flip-link and `-Tlink.x` (this crate provides `memory.x`) and runs it with probe-rs, and a
 //! profile of its own builds it with LTO: cargo takes neither from a dependency. The repository's
-//! `demo/` is such an app, with a value kept in the store.
+//! [`demo/`](https://github.com/MF-Room/mseq_rt/tree/main/demo) is such an app, with a value kept in
+//! the store.
 
 #![cfg_attr(target_os = "none", no_std)]
+#![warn(missing_docs)]
 
 extern crate alloc;
 

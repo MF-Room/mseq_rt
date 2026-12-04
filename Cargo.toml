@@ -9,9 +9,9 @@ authors = ["Julien Eudine <julien@eudine.fr>", "Marius Debussche <marius.debussc
 description = "Write an mseq app once, and run it on the desktop or on the MSeq board."
 keywords = ["midi", "music", "sequencer", "embedded"]
 categories = ["multimedia", "embedded", "no-std"]
-# The board's tools and tests stay in the repository. `demo/` and `tester/`, packages of their own,
-# are left out anyway.
-exclude = ["/.github", "/Makefile", "/init.gdb", "/rust-toolchain.toml", "/scripts"]
+# The board's tools and tests, and the README's schematic, stay in the repository. `demo/` and
+# `tester/`, packages of their own, are left out anyway.
+exclude = ["/.github", "/Makefile", "/docs", "/init.gdb", "/rust-toolchain.toml", "/scripts"]
 
 [dependencies]
 # Re-exported: the app and the platforms then agree on the versions of the types they share.

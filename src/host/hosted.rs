@@ -36,6 +36,7 @@ impl<A: App<B>, B: Backend> Hosted<A, B> {
         self.app.screen(context)
     }
 
+    /// The app, for a caller that reads its state, as the tests do.
     pub fn app(&self) -> &A {
         &self.app
     }

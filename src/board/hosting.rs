@@ -64,7 +64,9 @@ pub fn host<A: App<Backend> + Send + 'static>(store: Shelf, platform: Platform) 
 
 /// The package of the app's firmware, for the boot banner.
 pub struct Package {
+    /// The package's name, from its manifest.
     pub name: &'static str,
+    /// The package's version, from its manifest.
     pub version: &'static str,
 }
 

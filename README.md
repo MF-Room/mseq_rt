@@ -1,5 +1,10 @@
 # mseq_rt
 
+[![crates.io](https://img.shields.io/crates/v/mseq_rt.svg)](https://crates.io/crates/mseq_rt)
+[![docs.rs](https://img.shields.io/docsrs/mseq_rt)](https://docs.rs/mseq_rt)
+[![CI](https://github.com/MF-Room/mseq_rt/actions/workflows/ci.yml/badge.svg)](https://github.com/MF-Room/mseq_rt/actions/workflows/ci.yml)
+[![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL_v2.1-blue.svg)](LICENSE)
+
 Write an [mseq](https://crates.io/crates/mseq) app once, and run it on the desktop or on the MSeq
 board, the MIDI sequencer PCB of [mseq_pcb](https://github.com/MF-Room/mseq_pcb) (STM32F413CHU6).
 
@@ -11,15 +16,14 @@ reads the mode, master or slave, with `mode`, and a random seed with `seed`.
 
 Both platforms run the app the same way: the same steps of mseq_core in the same order, in master
 mode (its own clock) or in slave mode (an input's clock), the same store size, its changes written
-in the background, the same screen. The crate builds the platform of its target:
+in the background, the same screen. The crate builds the platform of its target: the desktop
+runner, `desktop::run`, for any target with an operating system, and the board's kernel, `board`, an
+RTIC app, for `thumbv7em-none-eabihf` (`target_os = "none"`), where the crate is `no_std`.
 
-| | Desktop | MSeq board |
-|---|---|---|
-| Runs the app | `desktop::run`, on desktop mseq | the kernel, `board`, on RTIC |
-| Target | any with an operating system | `thumbv7em-none-eabihf` (`target_os = "none"`), `no_std` |
-| The store | a directory | the NOR flash |
-| The screen | printed in the terminal | the OLED |
-| MIDI | the ports of the operating system | MIDI IN 1 and 2, MIDI OUT |
+<p align="center">
+  <img src="docs/architecture.svg"
+       alt="mseq_rt: what an app gets the same on both platforms, and how the desktop and the MSeq board provide it" width="100%">
+</p>
 
 ## The contract
 

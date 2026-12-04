@@ -53,6 +53,11 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+      # Packages the crate and builds it as crates.io will: a file left out of the package breaks
+      # this step, not the publish.
+      - name: package
+        run: cargo package --locked
+
       # Checked only: linking the firmware needs flip-link, and running it the board.
       - name: clippy (demo, on both targets)
         working-directory: demo
