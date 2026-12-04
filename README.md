@@ -303,8 +303,8 @@ play the same, tick for tick (`make hil` checks it). The differences:
 through mseq_core's run loop.
 
 `make hil` (or `scripts/hil.sh [master|slave|store]...`) runs the demo on the board against the
-demo on the desktop, run by `desktop::run` as any app is, through [`tester/`](tester), a host tool.
-Logs and captures go to `target/hil/`.
+demo on the desktop, through [`tester/`](tester), a host tool. Logs and captures go to
+`target/hil/`.
 
 Each scenario starts with the board's store in C, as the desktop's new store is: if a failed run or
 a session by hand left another key, the tester moves it to C first. The desktop gets the seed the
