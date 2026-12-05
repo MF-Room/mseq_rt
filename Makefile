@@ -5,9 +5,8 @@ GDB ?= arm-none-eabi-gdb
 TARGET := thumbv7em-none-eabihf
 BOARD := --target $(TARGET) --profile board
 BOARD_DEBUG := --target $(TARGET) --profile board-debug
-BIN := mseq.bin
-# The board's USB-C port, through its CP2102N: /dev/ttyUSB0 on Linux, /dev/cu.usbserial-* on macOS.
-SERIAL ?= /dev/ttyUSB0
+# mseq_link, which writes the firmware through the board's USB-C port, without a probe.
+MSEQ_LINK ?= ../mseq_link
 
 flash:
 	cd demo && cargo flash $(CHIP) -- $(BOARD)
@@ -28,11 +27,12 @@ gdb:
 flash_debug:
 	cd demo && cargo flash $(CHIP) -- $(BOARD_DEBUG)
 
-# Through the STM32 bootloader, without a probe: hold BOOT, press RESET, release BOOT.
+# Through the USB-C port alone, with mseq_link, which finds the board's port and asks for its
+# bootloader when it doesn't answer: hold BOOT, press and release RESET, release BOOT.
 program:
 	$(MAKE) build
-	cd demo && cargo objcopy $(BOARD) -- -O binary $(CURDIR)/$(BIN)
-	stm32flash -w $(BIN) -v -g 0x08000000 $(SERIAL)
+	cargo run --release --manifest-path $(MSEQ_LINK)/Cargo.toml --example program_app -- \
+		$(CURDIR)/demo/target/$(TARGET)/board/demo
 
 # `cargo size` builds first and locates the artefact itself. `-A` lists sections: flash is
 # .vector_table + .text + .rodata + .data, since .data lives in RAM but its initialisers are

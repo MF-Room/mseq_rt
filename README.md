@@ -192,6 +192,7 @@ the beat and the key.
 make lint     # rustfmt and clippy: mseq_rt and the demo on both targets, the tester
 make test     # the desktop runner's tests
 make rtt      # flash the demo, then show its log
+make program  # write the demo through the USB-C port alone, with mseq_link
 make hil      # hardware-in-the-loop tests
 ```
 
@@ -201,8 +202,10 @@ mode, and with the store across reboots. It needs an STLink on the board, and a 
 and input wired to the board's MIDI IN 1 and MIDI OUT (`MIDI_IN1` and `MIDI_OUT` name them; by
 default an ESI MIDIMATE eX's MIDI 1 and 2).
 
-The [`Makefile`](Makefile) also flashes through the USB-C port, without a probe, and debugs with
-gdb. The kernel's docs, in [`src/board/mod.rs`](src/board/mod.rs), have the board's pins, its tasks
+`make program` needs no probe: [mseq_link](https://github.com/MF-Room/mseq_link), checked out
+next to mseq_rt (`MSEQ_LINK` names it otherwise), writes the demo through the board's USB-C port, as
+an end user would. It asks for the board's bootloader: hold BOOT, press and release RESET, release
+BOOT. The [`Makefile`](Makefile) also debugs with gdb. The kernel's docs, in [`src/board/mod.rs`](src/board/mod.rs), have the board's pins, its tasks
 and how MIDI flows through them.
 
 ## License
