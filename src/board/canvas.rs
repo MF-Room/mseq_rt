@@ -1,5 +1,5 @@
-//! The screen's frame, on which the kernel draws the app's screen text: 128 × 64 pixels, 1 bit
-//! each.
+//! The screen's frame, on which the kernel draws the boot animation and the app's screen text:
+//! 128 × 64 pixels, 1 bit each.
 
 use core::convert::Infallible;
 

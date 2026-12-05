@@ -46,8 +46,10 @@ heapless = "0.9.4"
 embedded-hal = "1.0.0"
 embedded-hal-bus = "0.3.0"
 embedded-storage = "0.3.2"
-# The screen's text.
+# The screen's text and the boot animation.
 embedded-graphics = "0.8.2"
+# The boot animation's sines.
+micromath = "2.2.0"
 # The version the HAL's RNG implements.
 rand_core = "0.9.3"
 

@@ -158,7 +158,7 @@ versions.
 | Inputs (`input_id`) | the order of `desktop::run`'s inputs | 0: MIDI IN 1, 1: MIDI IN 2 |
 | Mode | slave if an input is marked `slave`, which is then the clock source | `MODE=master` or `slave` at build time, else switch SW3; MIDI IN 1 is the clock source |
 | Store | the directory of `Config::new`, 2 MiB | the whole NOR flash, 2 MiB, mounted in 0.4 s (up to 2.4 s once worn evenly) |
-| Screen | printed in the terminal, with `config.show_screen` | the OLED, checked every 50 ms |
+| Screen | printed in the terminal, with `config.show_screen` | the OLED, after a boot animation with the app's name and version; checked every 50 ms |
 | Seed | `config.seed`, else `SEED` at run time, else the OS | `SEED` at build time, else the RNG |
 | Logs | through `log`, to the logger `main` sets up | RTT, at `LOG_LEVEL` (built in, `info` by default) |
 

@@ -1069,6 +1069,7 @@ dependencies = [
  "embedded-storage",
  "heapless",
  "log",
+ "micromath",
  "mseq",
  "mseq_core",
  "objshelf",
