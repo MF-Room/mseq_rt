@@ -1237,6 +1237,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mseq_drivers"
+version = "0.1.0"
+source = "git+https://github.com/MF-Room/mseq_drivers?rev=f2c059da7296fac38dc7869487549520e532871f#f2c059da7296fac38dc7869487549520e532871f"
+dependencies = [
+ "embedded-graphics",
+ "embedded-hal 1.0.0",
+ "embedded-storage",
+ "log",
+]
+
+[[package]]
 name = "mseq_rt"
 version = "0.1.0"
 dependencies = [
@@ -1247,12 +1258,12 @@ dependencies = [
  "embedded-graphics",
  "embedded-hal 1.0.0",
  "embedded-hal-bus",
- "embedded-storage",
  "heapless",
  "log",
  "micromath",
  "mseq",
  "mseq_core",
+ "mseq_drivers",
  "objshelf",
  "panic-rtt-target",
  "rand_core 0.9.5",
