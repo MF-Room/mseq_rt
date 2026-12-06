@@ -44,11 +44,11 @@ size:
 # own directory.
 lint:
 	cargo fmt --check
-	cargo clippy --all-targets -- -D warnings
-	cargo clippy --target $(TARGET) -- -D warnings
-	cd demo && cargo fmt --check && cargo clippy -- -D warnings \
-		&& cargo clippy $(BOARD) -- -D warnings
-	cd tester && cargo fmt --check && cargo clippy --release -- -D warnings
+	cargo clippy --all-targets -- -D warnings -D missing_docs
+	cargo clippy --target $(TARGET) -- -D warnings -D missing_docs
+	cd demo && cargo fmt --check && cargo clippy -- -D warnings -D missing_docs \
+		&& cargo clippy $(BOARD) -- -D warnings -D missing_docs
+	cd tester && cargo fmt --check && cargo clippy --release -- -D warnings -D missing_docs
 
 # The desktop runner's tests, on the host.
 test:

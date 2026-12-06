@@ -37,6 +37,7 @@ const CC_RELOAD: u8 = 21;
 const CC_RANDOM_KEY: u8 = 22;
 const CC_QUIT: u8 = 108;
 
+/// The demo, as an [`App`]: the track and the key in the store, and what plays.
 pub struct Demo {
     track: Handle<DeteTrack>,
     key: Handle<Note>,

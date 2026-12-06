@@ -38,10 +38,10 @@ jobs:
           (cd tester && cargo fmt --check)
 
       - name: clippy (desktop)
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings -D missing_docs
 
       - name: clippy (board)
-        run: cargo clippy --locked --target thumbv7em-none-eabihf -- -D warnings
+        run: cargo clippy --locked --target thumbv7em-none-eabihf -- -D warnings -D missing_docs
 
       - name: test
         run: cargo test --locked
@@ -62,9 +62,9 @@ jobs:
       - name: clippy (demo, on both targets)
         working-directory: demo
         run: |
-          cargo clippy --locked -- -D warnings
-          cargo clippy --locked --target thumbv7em-none-eabihf -- -D warnings
+          cargo clippy --locked -- -D warnings -D missing_docs
+          cargo clippy --locked --target thumbv7em-none-eabihf -- -D warnings -D missing_docs
 
       - name: clippy (tester)
         working-directory: tester
-        run: cargo clippy --locked -- -D warnings
+        run: cargo clippy --locked -- -D warnings -D missing_docs
