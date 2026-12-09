@@ -18,7 +18,7 @@ mkdir -p target/hil
 # The demo's firmware in `mode`, master or slave, whatever the switch says.
 firmware() {
     local mode=$1
-    (cd demo && MODE=$mode LOG_LEVEL=${LOG_LEVEL:-info} \
+    (cd demo && MSEQ_MODE=$mode MSEQ_LOG_LEVEL=${MSEQ_LOG_LEVEL:-info} \
         cargo build --target thumbv7em-none-eabihf --profile board) >&2
     cp demo/target/thumbv7em-none-eabihf/board/demo "target/hil/demo-$mode"
     echo "target/hil/demo-$mode"

@@ -7,7 +7,8 @@
 //!   ([`CACHE_BYTES`]), and passed to each of the app's calls.
 //! - **Its changes** are written by a thread of their own when the app calls [`flush`](crate::flush),
 //!   while the app keeps running: an object being written reads as busy, as on the board. What is
-//!   left is written when the run ends, as the board does before it halts.
+//!   left is written when the run ends, as the board does before it halts. The run ends when the
+//!   app quits ([`Context::quit`]): Ctrl-C stops the process at once, without writing it.
 //! - **The screen** is printed in the terminal whenever it changes, as the board shows it (see
 //!   [`Config::show_screen`]).
 //! - **The rest** is desktop mseq's: the MIDI ports, the clock, master or slave mode.
@@ -57,6 +58,7 @@ use terminal::ScreenMsg;
 
 /// How [`run`] runs the app: [`Config::new`], then any field to change.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Config {
     /// Directory of the store, created if missing: what the NOR flash is on the board. Nothing else
     /// may use it, and a run keeps it locked.
@@ -68,14 +70,14 @@ pub struct Config {
     /// to its inputs is lost. For a caller that drives the inputs itself, as a test does.
     pub ready: Option<Sender<()>>,
     /// What [`seed`](crate::seed) gives the app, to replay a run: the log gives each run's. If
-    /// `None`, the `SEED` environment variable, in hexadecimal (`0x…`) or decimal, as the board's
-    /// build option; without it, a random one.
+    /// `None`, the `MSEQ_SEED` environment variable, in hexadecimal (`0x…`) or decimal, as the
+    /// board's build option; without it, a random one.
     pub seed: Option<u64>,
 }
 
 impl Config {
     /// The store in `store`, the screen shown, no one told when the app is ready, and the seed
-    /// from `SEED` or random.
+    /// from `MSEQ_SEED` or random.
     pub fn new(store: impl Into<PathBuf>) -> Self {
         Self {
             store: store.into(),
@@ -88,14 +90,15 @@ impl Config {
 
 /// Why [`run`] failed.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// Another run is going on in this process: there can be one at a time, as what the platform
     /// gives the app ([`flush`](crate::flush), [`mode`](crate::mode), [`seed`](crate::seed)) is
     /// the process's.
     #[error("Another app is running in this process")]
     Running,
-    /// The `SEED` environment variable is set, to something that is not a seed.
-    #[error("SEED must be `0x` then hexadecimal digits, or decimal digits, in 64 bits: {0:?}")]
+    /// The `MSEQ_SEED` environment variable is set, to something that is not a seed.
+    #[error("MSEQ_SEED must be `0x` then hexadecimal digits, or decimal digits, in 64 bits: {0:?}")]
     Seed(String),
     /// The store could not be mounted: its directory is used by another run, or holds something
     /// else.
@@ -148,14 +151,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The seed of the run, and where it comes from: `config`'s, else the `SEED` environment variable
-/// (`env`), else a random one, from the keys the operating system gives the standard library's
+/// The seed of the run, and where it comes from: `config`'s, else the `MSEQ_SEED` environment
+/// variable (`env`), else a random one, from the keys the operating system gives the standard library's
 /// hash maps.
 fn seed(config: Option<u64>, env: Result<String, VarError>) -> Result<(u64, &'static str), Error> {
     match (config, env) {
         (Some(seed), _) => Ok((seed, "the config")),
         (None, Ok(text)) => match crate::seed::parse(text.as_bytes()) {
-            Some(seed) => Ok((seed, "SEED")),
+            Some(seed) => Ok((seed, "MSEQ_SEED")),
             None => Err(Error::Seed(text)),
         },
         (None, Err(VarError::NotUnicode(text))) => {
@@ -185,7 +188,7 @@ pub(crate) struct Session<A: App<FsBackend>> {
 impl<A: App<FsBackend> + Send + 'static> Session<A> {
     /// Mounts the store, builds the app on it, and starts the threads.
     pub(crate) fn start(config: Config, mode: Mode) -> Result<Self, Error> {
-        let (seed, seed_from) = seed(config.seed, env::var("SEED"))?;
+        let (seed, seed_from) = seed(config.seed, env::var("MSEQ_SEED"))?;
         info!("{mode:?} mode, seed {seed:#018x} from {seed_from}");
         let (flush, requests) = mpsc::channel();
         let claim = Claim::new(flush)?;

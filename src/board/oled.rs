@@ -6,12 +6,19 @@
 //! without the module, the first transfer would hang, and with it every task of priority 1, the
 //! store's flush included. So the kernel checks the lines first, and runs without a screen if they
 //! are not idle. A module unplugged while the board runs would still hang them.
+//!
+//! A reset does not reset the module: one that lands while the kernel draws, as the RESET button's
+//! may, leaves it holding SDA low. The check first ends that transfer, with mseq_drivers'
+//! `free_bus`.
 
 use core::hint;
 
 use log::{debug, info, trace, warn};
+use mseq_drivers::canvas::{self, Canvas};
+use mseq_drivers::i2c::{NotIdle, free_bus};
+use mseq_drivers::ssd1309::{self, Ssd1309};
 use stm32f4xx_hal::{
-    gpio::{PB6, PB7, Pull},
+    gpio::{PB6, PB7, PinState, Pull},
     hal::delay::DelayNs,
     i2c::I2c,
     pac::I2C1,
@@ -19,13 +26,14 @@ use stm32f4xx_hal::{
     rcc::Rcc,
 };
 
-use crate::board::canvas::Canvas;
-use crate::board::driver::ssd1309::{self, Ssd1309};
 use crate::board::splash::{self, Splash};
 use crate::board::time;
 
 pub type Bus = I2c<I2C1>;
 pub type Panel = Ssd1309<Bus>;
+
+// The text both platforms show is what the board's canvas draws.
+const _: () = assert!(crate::TEXT_COLUMNS == canvas::COLUMNS && crate::TEXT_LINES == canvas::LINES);
 
 /// The SSD1309's maximum, I2C's fast mode.
 const FREQUENCY_KHZ: u32 = 400;
@@ -34,22 +42,31 @@ const FREQUENCY_KHZ: u32 = 400;
 /// what the test bench waits. Counted on the uptime clock, which starts a little after the reset.
 const POWER_UP_US: u64 = 100_000;
 
-/// I2C1, if both lines are idle high, as the module's pull-ups hold them: `None`, with a warning,
-/// if no module is there.
+/// I2C1, if both lines are idle high, as the module's pull-ups hold them, once a transfer that a
+/// reset cut is ended: `None`, with a warning, if no module is there.
 pub fn bus(i2c1: I2C1, scl: PB6, sda: PB7, rcc: &mut Rcc, delay: &mut impl DelayNs) -> Option<Bus> {
-    // Against the internal pull-downs, which only the module's pull-ups overcome.
-    let scl = scl.into_pull_down_input();
-    let sda = sda.into_pull_down_input();
-    delay.delay_us(10);
-    let (scl_high, sda_high) = (scl.is_high(), sda.is_high());
-    if !(scl_high && sda_high) {
-        warn!(
+    // Released, against the internal pull-downs, which only the module's pull-ups overcome.
+    let mut scl = scl
+        .into_open_drain_output_in_state(PinState::High)
+        .internal_resistor(Pull::Down);
+    let mut sda = sda
+        .into_open_drain_output_in_state(PinState::High)
+        .internal_resistor(Pull::Down);
+    match free_bus(&mut scl, &mut sda, delay) {
+        Ok(0) => {}
+        Ok(clocks) => info!(
             target: "screen",
-            "I2C lines not idle (SCL {}, SDA {}): running without a screen",
-            level(scl_high),
-            level(sda_high)
-        );
-        return None;
+            "Freed the I2C bus with {clocks} clock pulse(s): a reset had cut a transfer"
+        ),
+        Err(NotIdle { scl_high, sda_high }) => {
+            warn!(
+                target: "screen",
+                "I2C lines not idle (SCL {}, SDA {}): running without a screen",
+                level(scl_high),
+                level(sda_high)
+            );
+            return None;
+        }
     }
     // A change of mode keeps the pull-downs, which would weaken the high level.
     let scl = scl

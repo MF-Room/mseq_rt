@@ -5,11 +5,13 @@
 [![CI](https://github.com/MF-Room/mseq_rt/actions/workflows/ci.yml/badge.svg)](https://github.com/MF-Room/mseq_rt/actions/workflows/ci.yml)
 [![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL_v2.1-blue.svg)](LICENSE)
 
-Write an [mseq](https://crates.io/crates/mseq) app once, and run it on the desktop or on the MSeq
-board, the MIDI sequencer PCB of [mseq_pcb](https://github.com/MF-Room/mseq_pcb) (STM32F413).
+Write a MIDI sequencer once, and run it on the desktop or on the MSeq board: the MIDI sequencer PCB
+of [mseq_pcb](https://github.com/MF-Room/mseq_pcb), an STM32F413 with two MIDI inputs, a MIDI
+output, an OLED screen and a NOR flash.
 
 An app implements one trait, `App`: what plays, on [mseq_core](https://crates.io/crates/mseq_core)'s
-steps, as a desktop mseq `Conductor` does, and what its screen shows, as text. Its
+steps, as a `Conductor` of [mseq](https://crates.io/crates/mseq) does on the desktop ("desktop
+mseq" below), and what its screen shows, as text. Its
 [objshelf](https://crates.io/crates/objshelf) store belongs to the platform, which passes it to each
 call and writes its changes in the background when the app calls `flush`. Both platforms run the app
 the same way: the same steps in the same order, in master or slave mode, the same store, the same
@@ -20,11 +22,26 @@ screen.
        alt="mseq_rt: what an app gets the same on both platforms, and how the desktop and the MSeq board provide it" width="100%">
 </p>
 
-## Usage
+## Getting started
+
+Start from [mseq_rt_template](https://github.com/MF-Room/mseq_rt_template): on GitHub, **Use this
+template**. It is an app ready to change, with the data it keeps in its store:
+
+- `cargo run` plays it on the desktop, its screen in the terminal;
+- `cargo load` writes it and its data to the board, through the board's USB-C port, with no debug
+  probe ([mseq_link](https://github.com/MF-Room/mseq_link) does it).
+
+Its README lists what to install.
+
+## Setting up an app by hand
 
 ```toml
 [dependencies]
 mseq_rt = "0.1"
+
+# The desktop's log.
+[target.'cfg(not(target_os = "none"))'.dependencies]
+env_logger = "0.11"
 ```
 
 The crate builds the platform of its target: the desktop runner for any target with an operating
@@ -39,9 +56,16 @@ my_seq/
   src/main.rs          runs it, on either target
 ```
 
-`src/lib.rs`, a note on every beat and the beat on the screen:
+`src/lib.rs`, a note on every beat and the beat on the screen. It builds without std, for the
+board:
 
 ```rust
+#![no_std]
+
+extern crate alloc;
+
+use alloc::{format, string::String, vec, vec::Vec};
+
 use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note};
 use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 use mseq_rt::App;
@@ -83,6 +107,9 @@ mseq_rt::run!(my_seq::Beat);
 #[cfg(not(target_os = "none"))]
 fn main() -> Result<(), mseq_rt::desktop::Error> {
     use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
+    // The log, with the seed and the mode: env_logger, a dependency for the desktop only.
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    // None: mseq lists the MIDI ports and asks.
     let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
     desktop::run::<my_seq::Beat>(Config::new("store"), None, vec![input])
 }
@@ -111,9 +138,24 @@ lto = true
 opt-level = 2
 ```
 
-`cargo run` runs the app on the desktop. `cargo board` builds it for the board, flashes it through
-an STLink and shows its log: it needs the `thumbv7em-none-eabihf` target, flip-link and probe-rs.
-[`demo/`](demo) is such an app.
+`cargo run` runs the app on the desktop. For the board, this builds the firmware, an ELF in
+`target/thumbv7em-none-eabihf/board/`:
+
+```bash
+cargo build --profile board --target thumbv7em-none-eabihf
+```
+
+Write it through the board's USB-C port with [mseq_link](https://github.com/MF-Room/mseq_link), as the
+template's `cargo load` does; or, with an STLink on the board, `cargo board` flashes it and shows
+its log. [`demo/`](demo) is such an app.
+
+**What to install:**
+
+- the board's target, `rustup target add thumbv7em-none-eabihf`, and its linker, flip-link:
+  `cargo install flip-link`;
+- on Linux, for MIDI: the ALSA development files and pkg-config (`libasound2-dev` and
+  `pkg-config` on Debian);
+- with an STLink only: [probe-rs](https://probe.rs).
 
 ## The contract
 
@@ -143,8 +185,8 @@ pub fn seed() -> u64;    // random, to seed the app's own generator
   Implement `App` for any `B`, and the same app runs on both. The app must be `Send` and `'static`.
 * **The store:** the app reads and writes its objects whenever it likes, with objshelf's functions.
   While a flush writes an object, it reads as busy, `Ok(None)`, on both platforms: handle it.
-* **The screen:** called under the lock the clock waits on, so only format a few values. The board
-  draws ASCII only, in a 6 × 10 font.
+* **The screen:** called while the clock waits for it, so only format a few values. The board draws
+  ASCII only, in a 6 × 10 font.
 * **Tests:** an app built without a platform, as in a unit test, gets no flush, master mode and
   seed 0.
 
@@ -156,14 +198,15 @@ versions.
 | | Desktop | MSeq board |
 |---|---|---|
 | Inputs (`input_id`) | the order of `desktop::run`'s inputs | 0: MIDI IN 1, 1: MIDI IN 2 |
-| Mode | slave if an input is marked `slave`, which is then the clock source | `MODE=master` or `slave` at build time, else switch SW3; MIDI IN 1 is the clock source |
+| Mode | slave if an input is marked `slave`, which is then the clock source | `MSEQ_MODE=master` or `slave` at build time, else switch SW3; MIDI IN 1 is the clock source |
 | Store | the directory of `Config::new`, 2 MiB | the whole NOR flash, 2 MiB, mounted in 0.4 s (up to 2.4 s once worn evenly) |
 | Screen | printed in the terminal, with `config.show_screen` | the OLED, after a boot animation with the app's name and version; checked every 50 ms |
-| Seed | `config.seed`, else `SEED` at run time, else the OS | `SEED` at build time, else the RNG |
-| Logs | through `log`, to the logger `main` sets up | RTT, at `LOG_LEVEL` (built in, `info` by default) |
+| Seed | `config.seed`, else `MSEQ_SEED` at run time, else the OS | `MSEQ_SEED` at build time, else the RNG |
+| Logs | through `log`, to the logger `main` sets up | RTT, at `MSEQ_LOG_LEVEL` (built in, `info` by default) |
 
 Both keep up to 32 KiB of the store's objects in RAM, and log the seed and the mode: building or
-running with a run's `SEED` replays its random choices, given the same input.
+running with a run's `MSEQ_SEED` replays its random choices, given the same input. The board's log
+needs an STLink: without one, debug the app on the desktop, which runs it the same way.
 
 The board plays as desktop mseq does, tick for tick, with these differences:
 
@@ -171,8 +214,10 @@ The board plays as desktop mseq does, tick for tick, with these differences:
   without drift.
 * **MIDI OUT:** its queue holds 511 bytes, 160 ms of wire time. A message that doesn't fit is
   dropped whole, and logged.
-* **Quitting:** the board flushes the store, sends the closing messages, and halts. Under probe-rs,
-  the run then ends with success.
+* **Quitting:** the board flushes the store, sends the closing messages, and halts, as after a
+  panic: press RESET to start the app again. Under probe-rs, the run then ends with success. On the
+  desktop, quit through the `Context` too: Ctrl-C stops the process without writing the store's
+  last changes.
 * **No screen:** without the OLED module, the board runs without a screen. Don't unplug it while
   the board runs: the I2C bus would hang the store's flush.
 
@@ -184,7 +229,8 @@ quits. The notes it receives are sent on, a minor third up. Its screen shows the
 the beat and the key.
 
 * On the desktop: `cd demo && cargo run -- [<out port> <in port>]`.
-* On the board: `cd demo && cargo board`.
+* On the board: `make program`, through the USB-C port (see below), or `cd demo && cargo board`
+  with an STLink.
 
 ## Development
 
@@ -192,6 +238,7 @@ the beat and the key.
 make lint     # rustfmt and clippy: mseq_rt and the demo on both targets, the tester
 make test     # the desktop runner's tests
 make rtt      # flash the demo, then show its log
+make program  # write the demo through the USB-C port alone, with mseq_link
 make hil      # hardware-in-the-loop tests
 ```
 
@@ -201,9 +248,12 @@ mode, and with the store across reboots. It needs an STLink on the board, and a 
 and input wired to the board's MIDI IN 1 and MIDI OUT (`MIDI_IN1` and `MIDI_OUT` name them; by
 default an ESI MIDIMATE eX's MIDI 1 and 2).
 
-The [`Makefile`](Makefile) also flashes through the USB-C port, without a probe, and debugs with
-gdb. The kernel's docs, in [`src/board/mod.rs`](src/board/mod.rs), have the board's pins, its tasks
-and how MIDI flows through them.
+`make program` needs no probe: [mseq_link](https://github.com/MF-Room/mseq_link), checked out
+next to mseq_rt (`MSEQ_LINK` names it otherwise), writes the demo through the board's USB-C port,
+as an end user would. It asks for the board's bootloader: hold BOOT, press and release RESET,
+release BOOT. The [`Makefile`](Makefile) also debugs with gdb. The kernel's docs, in
+[`src/board/mod.rs`](src/board/mod.rs), have the board's pins, its tasks and how MIDI flows through
+them.
 
 ## License
 

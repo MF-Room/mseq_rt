@@ -3,9 +3,10 @@
 //! - **On the desktop,** mseq_rt's runner plays it on desktop mseq, with its store in
 //!   `target/store` and its screen in the terminal: `cargo run -- [<out port> <in port>]`. Without
 //!   port numbers, mseq lists the ports and asks. The log goes to stderr, at `RUST_LOG`'s level,
-//!   `info` by default, and `SEED` sets the seed.
-//! - **On the board,** mseq_rt's kernel runs it: `cargo board` builds the firmware, flashes
-//!   it and shows its RTT log.
+//!   `info` by default, and `MSEQ_SEED` sets the seed.
+//! - **On the board,** mseq_rt's kernel runs it. `make program`, from mseq_rt's root, writes it
+//!   through the board's USB-C port, with mseq_link. With an STLink, `cargo board` builds the
+//!   firmware, flashes it and shows its RTT log.
 
 #![cfg_attr(target_os = "none", no_std, no_main)]
 
