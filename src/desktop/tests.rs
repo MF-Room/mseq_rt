@@ -327,8 +327,8 @@ fn the_seed_is_the_configs_then_seeds_then_random() {
     let unset = || Err(VarError::NotPresent);
     let set = |text: &str| Ok(text.to_owned());
     assert_eq!(seed(Some(7), set("0x2a")).unwrap(), (7, "the config"));
-    assert_eq!(seed(None, set("0x2a")).unwrap(), (42, "SEED"));
-    assert_eq!(seed(None, set("42")).unwrap(), (42, "SEED"));
+    assert_eq!(seed(None, set("0x2a")).unwrap(), (42, "MSEQ_SEED"));
+    assert_eq!(seed(None, set("42")).unwrap(), (42, "MSEQ_SEED"));
     assert!(matches!(seed(None, set("0xg")), Err(Error::Seed(text)) if text == "0xg"));
     let (first, from) = seed(None, unset()).unwrap();
     assert_eq!(from, "the OS");

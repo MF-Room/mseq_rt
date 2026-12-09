@@ -26,8 +26,9 @@ use rtt_target::{rprintln, rtt_init_print};
 
 use crate::board::time;
 
-/// `LOG_LEVEL` at build time: `off`, `error`, `warn`, `info` (the default), `debug` or `trace`.
-pub const LOG_LEVEL: LevelFilter = match option_env!("LOG_LEVEL") {
+/// `MSEQ_LOG_LEVEL` at build time: `off`, `error`, `warn`, `info` (the default), `debug` or
+/// `trace`.
+pub const LOG_LEVEL: LevelFilter = match option_env!("MSEQ_LOG_LEVEL") {
     None => LevelFilter::Info,
     Some(level) => match level.as_bytes() {
         b"off" => LevelFilter::Off,
@@ -36,7 +37,7 @@ pub const LOG_LEVEL: LevelFilter = match option_env!("LOG_LEVEL") {
         b"info" => LevelFilter::Info,
         b"debug" => LevelFilter::Debug,
         b"trace" => LevelFilter::Trace,
-        _ => panic!("LOG_LEVEL must be `off`, `error`, `warn`, `info`, `debug` or `trace`"),
+        _ => panic!("MSEQ_LOG_LEVEL must be `off`, `error`, `warn`, `info`, `debug` or `trace`"),
     },
 };
 

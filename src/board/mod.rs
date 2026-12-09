@@ -241,11 +241,11 @@ mod app {
         let gpiob = dp.GPIOB.split(&mut rcc);
 
         let (mode, mode_from) = match options::MODE {
-            Some(mode) => (mode, "MODE"),
+            Some(mode) => (mode, "MSEQ_MODE"),
             None => (switch_mode(gpioa.pa1), "SW3"),
         };
         let (seed, seed_from) = match options::SEED {
-            Some(seed) => (seed, "SEED"),
+            Some(seed) => (seed, "MSEQ_SEED"),
             None => (dp.RNG.constrain(&mut rcc).next_u64(), "the RNG"),
         };
         info!(

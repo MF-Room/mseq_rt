@@ -29,12 +29,10 @@ impl Desktop {
         let store = std::env::temp_dir().join(format!("mseq-tester-{}", std::process::id()));
         let _ = fs::remove_dir_all(&store);
         let (ready, initialized) = mpsc::channel();
-        let config = Config {
-            show_screen: false,
-            ready: Some(ready),
-            seed: Some(seed),
-            ..Config::new(store.clone())
-        };
+        let mut config = Config::new(store.clone());
+        config.show_screen = false;
+        config.ready = Some(ready);
+        config.seed = Some(seed);
         let input = MidiInParam {
             ignore: Ignore::None,
             port: Some(input),

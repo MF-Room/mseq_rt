@@ -1,10 +1,13 @@
 //! # mseq_rt
 //!
-//! Write an [mseq](https://crates.io/crates/mseq) app once, and run it on the desktop or on the
-//! MSeq board.
+//! Write a MIDI sequencer once, and run it on the desktop or on the
+//! [MSeq board](https://github.com/MF-Room/mseq_pcb): an STM32F413 with two MIDI inputs, a MIDI
+//! output, an OLED screen and a NOR flash.
 //!
-//! An app implements one trait, [`App`]: what plays, on mseq_core's steps, as a desktop mseq
-//! `Conductor` does, plus what its screen shows, as text. Its store, an
+//! An app implements one trait, [`App`]: what plays, on the steps of
+//! [mseq_core](https://crates.io/crates/mseq_core), as a `Conductor` of
+//! [mseq](https://crates.io/crates/mseq) does on the desktop ("desktop mseq" below), plus what its
+//! screen shows, as text. Its store, an
 //! [objshelf](https://crates.io/crates/objshelf) store, belongs to the platform, which passes it to
 //! each call and writes its changes in the background when the app asks, with [`flush`]. The app
 //! also reads the mode, master or slave, with [`mode`], and a random seed with [`seed`].
@@ -25,6 +28,16 @@
 //!
 //! The [README](https://github.com/MF-Room/mseq_rt#readme) has a schematic of what an app gets the
 //! same on both platforms, and of how each provides it.
+//!
+//! **To start an app,** use [mseq_rt_template](https://github.com/MF-Room/mseq_rt_template): its
+//! `cargo run` plays the app on the desktop, and its `cargo load` writes the app and its data to the
+//! board through the board's USB-C port, with no debug probe.
+//!
+//! The board's side of the crate is documented for its target, on docs.rs's
+//! [`thumbv7em-none-eabihf` page](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/):
+//! the kernel, [`board`](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/board/), and
+//! the macro that runs an app on it,
+//! [`run!`](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/macro.run.html).
 //!
 //! ## Example
 //!
@@ -65,7 +78,8 @@
 //! ## An app
 //!
 //! An app is one crate, for both targets: its library implements [`App`], and its `main.rs` runs it
-//! on either.
+//! on either. The library is built without std for the board: `#![no_std]`, with
+//! `extern crate alloc;` for `String`, `Vec` and `format!`.
 //!
 //! ```ignore
 //! #![cfg_attr(target_os = "none", no_std, no_main)]
@@ -83,8 +97,10 @@
 //! ```
 //!
 //! `cargo run` runs it on the desktop. For the board, its `.cargo/config.toml` links the firmware
-//! with flip-link and `-Tlink.x` (this crate provides `memory.x`) and runs it with probe-rs, and a
-//! profile of its own builds it with LTO: cargo takes neither from a dependency. The repository's
+//! with flip-link and `-Tlink.x` (this crate provides `memory.x`), and a profile of its own builds
+//! it with LTO: cargo takes neither from a dependency. mseq_rt_template has both, and writes the
+//! firmware to the board with [mseq_link](https://crates.io/crates/mseq_link), through its USB-C
+//! port; with an STLink, probe-rs flashes it and shows its log. The repository's
 //! [`demo/`](https://github.com/MF-Room/mseq_rt/tree/main/demo) is such an app, with a value kept in
 //! the store.
 
@@ -144,16 +160,16 @@ pub fn flush() {
     (Platform::current().flush)()
 }
 
-/// Whether the sequencer makes its own clock: on the board, switch SW3 (or `MODE` at build time);
-/// on the desktop, whether an input is marked `slave`. Read once, at startup: it changes on the
-/// next run only.
+/// Whether the sequencer makes its own clock: on the board, switch SW3 (or `MSEQ_MODE` at build
+/// time); on the desktop, whether an input is marked `slave`. Read once, at startup: it changes on
+/// the next run only.
 pub fn mode() -> Mode {
     Platform::current().mode
 }
 
 /// A random number, the same for the whole run, for the app to seed its own generator: from the
 /// hardware RNG on the board, from the operating system on the desktop. The log gives it, and
-/// `SEED` sets it to replay a run: at build time on the board, at run time on the desktop.
+/// `MSEQ_SEED` sets it to replay a run: at build time on the board, at run time on the desktop.
 pub fn seed() -> u64 {
     Platform::current().seed
 }

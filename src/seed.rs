@@ -1,4 +1,4 @@
-//! The seed as `SEED` gives it, on both platforms: the board's build option, and the desktop's
+//! The seed as `MSEQ_SEED` gives it, on both platforms: the board's build option, and the desktop's
 //! environment variable.
 
 /// `0x` then hexadecimal digits, as the logs show a seed, or decimal digits, with `_` allowed

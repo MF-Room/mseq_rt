@@ -6,8 +6,8 @@
 //!
 //! Each scenario starts with the board's store in C, as the desktop's new store is: if a run that
 //! failed or a session by hand left another key, the tester moves it to C first. The desktop gets
-//! the seed the board logs, so that the app's random choices are the same on both: `SEED=0x… make
-//! hil` builds the board with a run's seed, to replay it. Logs and captures go to `target/hil/`.
+//! the seed the board logs, so that the app's random choices are the same on both:
+//! `MSEQ_SEED=0x… make hil` builds the board with a run's seed, to replay it. Logs and captures go to `target/hil/`.
 //!
 //! - **master:** both play on their own clocks, echo the same notes, then quit. Checks: the track
 //!   tick for tick against the desktop, the echoes, the tempo within the RTC's steps, Start first,
@@ -92,17 +92,17 @@ enum Scenario {
     Ports,
     /// Master mode: the board plays, echoes the notes it receives, then quits; as desktop mseq.
     Master {
-        /// Firmware built with `MODE=master`.
+        /// Firmware built with `MSEQ_MODE=master`.
         elf: PathBuf,
     },
     /// Slave mode: the board follows MIDI IN 1's clock and transport, then quits; as desktop mseq.
     Slave {
-        /// Firmware built with `MODE=slave`.
+        /// Firmware built with `MSEQ_MODE=slave`.
         elf: PathBuf,
     },
     /// The store: a key saved at runtime is played again after a reboot.
     Store {
-        /// Firmware built with `MODE=master`.
+        /// Firmware built with `MSEQ_MODE=master`.
         elf: PathBuf,
     },
 }
