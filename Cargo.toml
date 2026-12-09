@@ -43,9 +43,11 @@ rtic-sync = "1.6.1"
 # Allocator
 embedded-alloc = "0.7.0"
 heapless = "0.9.4"
+# The drivers of the OLED, the I2C bus to it, and the NOR flash. From git until 0.1.0 is on
+# crates.io, which `cargo package` needs.
+mseq_drivers = { version = "0.1.0", git = "https://github.com/MF-Room/mseq_drivers", rev = "f2c059da7296fac38dc7869487549520e532871f", features = ["log"] }
 embedded-hal = "1.0.0"
 embedded-hal-bus = "0.3.0"
-embedded-storage = "0.3.2"
 # The screen's text and the boot animation.
 embedded-graphics = "0.8.2"
 # The boot animation's sines.

@@ -24,11 +24,11 @@ use stm32f4xx_hal::{
     spi::{Mode, Phase, Polarity, Spi},
 };
 
-use crate::board::driver::w25q16jv::{self, W25q16jv};
 use crate::board::hosting::BoardApp;
 use crate::board::sequencer::Sequencer;
 use crate::board::time;
 use crate::{CACHE_BYTES, STORE_BYTES};
+use mseq_drivers::w25q16jv::{self, W25q16jv};
 
 /// The board's NOR flash, a W25Q16JV on SPI2, that holds the store.
 pub type Flash = W25q16jv<ExclusiveDevice<Spi<SPI2>, PB12<Output>, NoDelay>>;

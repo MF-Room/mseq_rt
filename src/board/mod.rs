@@ -80,9 +80,7 @@
 //!               └─► midi1 (priority 4): OutPort::on_interrupt, one byte per TXE interrupt
 //! ```
 
-mod canvas;
 mod chip;
-mod driver;
 mod exit;
 mod heap;
 mod hosting;
@@ -143,6 +141,7 @@ mod app {
 
     use log::{info, trace, warn};
     use mseq_core::{InputQueue, MidiMessage};
+    use mseq_drivers::canvas::Canvas;
     use rand_core::RngCore;
     use rtic_monotonics::systick::prelude::*;
     use rtic_sync::make_channel;
@@ -156,8 +155,6 @@ mod app {
         serial::{Rx, Serial},
     };
 
-    use crate::Mode;
-    use crate::board::canvas::Canvas;
     use crate::board::hosting::{self, BoardApp};
     use crate::board::midi::input::{
         self, INPUT_CAPACITY, InPort, InputReceiver, TRANSPORT_CAPACITY, TransportReceiver,
@@ -170,6 +167,7 @@ mod app {
     use crate::board::splash::Splash;
     use crate::board::{chip, exit, heap, oled, options, shelf, time};
     use crate::host::Platform;
+    use crate::{Mode, text_lines};
 
     // SysTick at 100 Hz, for the timeout of `slave_transport` and the screen's refresh, which
     // 10 ms suit. The sequencer's clock runs off the RTC, and the logs' off TIM5.
@@ -482,7 +480,7 @@ mod app {
         loop {
             let text = cx.shared.seq.lock(|seq| seq.app().screen(seq.context()));
             if shown.as_ref() != Some(&text) {
-                cx.local.canvas.draw_text(&text);
+                cx.local.canvas.draw_lines(text_lines(&text));
                 shown = Some(text);
                 sent = false;
             }
