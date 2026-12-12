@@ -46,13 +46,14 @@ lint:
 	cargo fmt --check
 	cargo clippy --all-targets -- -D warnings -D missing_docs
 	cargo clippy --target $(TARGET) -- -D warnings -D missing_docs
-	cd demo && cargo fmt --check && cargo clippy -- -D warnings -D missing_docs \
+	cd demo && cargo fmt --check && cargo clippy --all-targets -- -D warnings -D missing_docs \
 		&& cargo clippy $(BOARD) -- -D warnings -D missing_docs
 	cd tester && cargo fmt --check && cargo clippy --release -- -D warnings -D missing_docs
 
-# The desktop runner's tests, on the host.
+# The desktop runner's and the sim's tests, then the demo's, run by the sim, on the host.
 test:
 	cargo test
+	cd demo && cargo test
 
 # Hardware-in-the-loop tests (see scripts/hil.sh): all of them, or SCENARIOS="master slave store".
 hil:

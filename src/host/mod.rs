@@ -42,10 +42,40 @@ impl Platform {
         critical_section::with(|cs| PLATFORM.borrow(cs).set(self));
     }
 
-    /// The platform the app reads.
+    /// The platform the app reads: on the desktop target, the one of the `Sim` calling the app on
+    /// this thread, if any, else the one installed.
     pub(crate) fn current() -> Self {
+        #[cfg(not(target_os = "none"))]
+        if let Some(platform) = SCOPED.get() {
+            return platform;
+        }
         critical_section::with(|cs| PLATFORM.borrow(cs).get())
     }
+
+    /// Runs `f` with this the platform the app reads, on this thread only: what a
+    /// [`Sim`](crate::sim::Sim) gives the app it runs, without touching the platform installed, so
+    /// that tests run side by side, each with its own.
+    #[cfg(not(target_os = "none"))]
+    pub(crate) fn scoped<R>(self, f: impl FnOnce() -> R) -> R {
+        /// Puts the previous platform back, even if `f` panics.
+        struct Restore(Option<Platform>);
+
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                SCOPED.set(self.0);
+            }
+        }
+
+        let _restore = Restore(SCOPED.replace(Some(self)));
+        f()
+    }
+}
+
+#[cfg(not(target_os = "none"))]
+std::thread_local! {
+    /// The platform of the [`Sim`](crate::sim::Sim) calling the app on this thread: see
+    /// [`Platform::scoped`].
+    static SCOPED: Cell<Option<Platform>> = const { Cell::new(None) };
 }
 
 /// The platform of the app being run: one at a time, on the desktop as on the board. Until a
