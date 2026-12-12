@@ -26,6 +26,10 @@
 //! [`mseq_core`] and [`objshelf`], so that the app and the platforms use the same versions of the
 //! types they share.
 //!
+//! **In a test,** on the desktop target, `sim::Sim` runs the app as the board does, but with no MIDI
+//! port and no clock: step by step, inputs given at any step, what it sends recorded with its step,
+//! and its store on the board's flash, kept in RAM. A bar takes microseconds.
+//!
 //! The [README](https://github.com/MF-Room/mseq_rt#readme) has a schematic of what an app gets the
 //! same on both platforms, and of how each provides it.
 //!
@@ -115,6 +119,8 @@ pub mod board;
 pub mod desktop;
 pub mod host;
 mod seed;
+#[cfg(not(target_os = "none"))]
+pub mod sim;
 mod text;
 
 pub use mseq_core;
@@ -154,7 +160,8 @@ pub enum Mode {
 /// written yet fill its cache.
 ///
 /// `flush`, [`mode`] and [`seed`] give what the platform set when it built the app, for the whole
-/// run. Before that, as in a test that builds an app itself, `flush` does nothing, the mode is
+/// run. A `sim::Sim` gives its own, to the app it runs only, so that tests run side by side. Before
+/// a platform builds an app, as in a test that builds one itself, `flush` does nothing, the mode is
 /// [`Mode::Master`] and the seed 0.
 pub fn flush() {
     (Platform::current().flush)()

@@ -187,8 +187,9 @@ pub fn seed() -> u64;    // random, to seed the app's own generator
   While a flush writes an object, it reads as busy, `Ok(None)`, on both platforms: handle it.
 * **The screen:** called while the clock waits for it, so only format a few values. The board draws
   ASCII only, in a 6 × 10 font.
-* **Tests:** an app built without a platform, as in a unit test, gets no flush, master mode and
-  seed 0.
+* **Tests:** the sim runs the app with no board and no MIDI port (see
+  [Testing an app](#testing-an-app)). An app built without a platform, as in a unit test, gets no
+  flush, master mode and seed 0.
 
 The crate re-exports mseq_core and objshelf, so that the app and the platforms agree on their
 versions.
@@ -221,6 +222,36 @@ The board plays as desktop mseq does, tick for tick, with these differences:
 * **No screen:** without the OLED module, the board runs without a screen. Don't unplug it while
   the board runs: the I2C bus would hang the store's flush.
 
+## Testing an app
+
+`sim::Sim` runs an app as the board does, on the test's thread, with no MIDI port and no clock:
+each `tick` is a clock, each `input` a message on MIDI IN 1 or 2, and what the app sends comes back
+with the step it went out on. Its store is the board's: the NOR backend on a `RamFlash`, 2 MiB of
+RAM, which keeps what the app wrote for the next sim, as the board's flash keeps it across a reset.
+A bar takes microseconds.
+
+```rust
+use mseq_rt::sim::{Options, RamBackend, RamFlash, Sim};
+
+let flash = RamFlash::new();
+let mut sim = Sim::<MyApp, RamBackend>::new(flash.config(), Options::default())?;
+sim.ticks(96);                          // a bar, in master mode
+sim.input(0, cc);                       // a message on MIDI IN 1, after step 95
+let sent = sim.take_sent();             // every message, with the step it went out on
+assert_eq!(sim.screen()[0], "My app");  // the lines the OLED shows, ASCII only
+sim.finish()?;                          // the closing messages, and the store written
+```
+
+* **Steps:** as on the board, the next step is prepared before an input comes in, in master mode:
+  what the input changes in `update` plays from the step after.
+* **Slave mode** (`Options { mode: Mode::Slave, .. }`): MIDI IN 1's Start, Stop and Continue drive
+  the sequencer, and each `tick` is a Clock from it. The tempo stays unknown.
+* **The store** is written at once when the app calls `flush`, so an object never reads as busy.
+  `RamFlash::mount` fills the store before a run, or reads it after.
+* **Side by side:** each sim gives its app its own mode and seed, so tests run in parallel.
+
+[`demo/tests/sim.rs`](demo/tests/sim.rs) tests the demo this way.
+
 ## The demo
 
 [`demo/`](demo) plays a track from its store, in a key also kept there. CC 20 moves the key up a
@@ -229,6 +260,7 @@ quits. The notes it receives are sent on, a minor third up. Its screen shows the
 the beat and the key.
 
 * On the desktop: `cd demo && cargo run -- [<out port> <in port>]`.
+* In the sim: `cd demo && cargo test`.
 * On the board: `make program`, through the USB-C port (see below), or `cd demo && cargo board`
   with an STLink.
 
@@ -236,7 +268,7 @@ the beat and the key.
 
 ```bash
 make lint     # rustfmt and clippy: mseq_rt and the demo on both targets, the tester
-make test     # the desktop runner's tests
+make test     # the desktop runner's and the sim's tests, then the demo's, in the sim
 make rtt      # flash the demo, then show its log
 make program  # write the demo through the USB-C port alone, with mseq_link
 make hil      # hardware-in-the-loop tests

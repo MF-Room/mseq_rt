@@ -1,18 +1,17 @@
 //! The runner without MIDI ports: the session's conductor is driven as mseq drives it, through
 //! mseq_core's run loop steps.
 
-use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::fmt::Debug;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 use std::{env, fs, process};
 
-use mseq_core::{MidiController, MidiNote, MidiOut, Note};
+use mseq_core::{MidiController, MidiNote, Note};
 use objshelf::{Handle, backend::Backend};
 
 use super::*;
+use crate::sim::Wire;
 
 /// The flush channel is the process's: one session at a time.
 static SERIAL: Mutex<()> = Mutex::new(());
@@ -101,58 +100,6 @@ where
 
     fn screen(&self, context: &Context) -> String {
         format!("Beat {}", context.get_step() / 24)
-    }
-}
-
-/// MIDI output that records what is sent.
-#[derive(Clone, Default)]
-struct Wire(Rc<RefCell<Vec<MidiMessage>>>);
-
-impl Wire {
-    fn sent(&self) -> Vec<MidiMessage> {
-        self.0.borrow().clone()
-    }
-
-    fn push(&self, message: MidiMessage) -> Result<(), String> {
-        self.0.borrow_mut().push(message);
-        Ok(())
-    }
-}
-
-impl MidiOut for Wire {
-    type Error = String;
-    fn send_start(&mut self) -> Result<(), String> {
-        self.push(MidiMessage::Start)
-    }
-    fn send_continue(&mut self) -> Result<(), String> {
-        self.push(MidiMessage::Continue)
-    }
-    fn send_stop(&mut self) -> Result<(), String> {
-        self.push(MidiMessage::Stop)
-    }
-    fn send_clock(&mut self) -> Result<(), String> {
-        self.push(MidiMessage::Clock)
-    }
-    fn send_note_on(&mut self, channel: u8, note: u8, velocity: u8) -> Result<(), String> {
-        let note = MidiNote::from_midi_value(note, velocity);
-        self.push(MidiMessage::NoteOn { channel, note })
-    }
-    fn send_note_off(&mut self, channel: u8, note: u8) -> Result<(), String> {
-        let note = MidiNote::from_midi_value(note, 0);
-        self.push(MidiMessage::NoteOff { channel, note })
-    }
-    fn send_cc(&mut self, channel: u8, controller: u8, value: u8) -> Result<(), String> {
-        self.push(MidiMessage::CC {
-            channel,
-            controller,
-            value,
-        })
-    }
-    fn send_pc(&mut self, channel: u8, value: u8) -> Result<(), String> {
-        self.push(MidiMessage::PC { channel, value })
-    }
-    fn send_pitch_bend(&mut self, channel: u8, value: u16) -> Result<(), String> {
-        self.push(MidiMessage::PitchBend { channel, value })
     }
 }
 
@@ -287,7 +234,7 @@ fn the_apps_notes_reach_the_wire() {
     // Steps 0 to 24: a beat and a clock.
     run.ticks(25);
 
-    let sent = run.wire.sent();
+    let sent = run.wire.take();
     let c4 = MidiNote::new(Note::C, 4, 100).midi_value();
     let note_ons = sent
         .iter()
@@ -456,15 +403,14 @@ fn calls_after_the_end_do_nothing() {
     // Sends the note of step 0, prepared before the end.
     run.ticks(1);
     session.finish();
-    let sent = run.wire.sent().len();
+    run.wire.take();
     // As mseq's input threads may still call the conductor it keeps.
     run.ticks(30);
     run.cc(CC_COUNT);
     assert!(
         !run.wire
-            .sent()
+            .take()
             .iter()
-            .skip(sent)
             .any(|m| matches!(m, MidiMessage::NoteOn { .. })),
         "no note: the app is gone"
     );
