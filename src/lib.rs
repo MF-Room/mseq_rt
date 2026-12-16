@@ -35,7 +35,8 @@
 //!
 //! **To start an app,** use [mseq_rt_template](https://github.com/MF-Room/mseq_rt_template): its
 //! `cargo run` plays the app on the desktop, and its `cargo load` writes the app and its data to the
-//! board through the board's USB-C port, with no debug probe.
+//! board through the board's USB-C port, with no debug probe. Both commands are this crate's, in
+//! `project`, with the feature `project`: `cargo update` brings their fixes to every app.
 //!
 //! The board's side of the crate is documented for its target, on docs.rs's
 //! [`thumbv7em-none-eabihf` page](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/):
@@ -118,6 +119,8 @@ pub mod board;
 #[cfg(not(target_os = "none"))]
 pub mod desktop;
 pub mod host;
+#[cfg(all(not(target_os = "none"), feature = "project"))]
+pub mod project;
 mod seed;
 #[cfg(not(target_os = "none"))]
 pub mod sim;

@@ -30,6 +30,11 @@ objshelf = { version = "0.1.0", features = ["fs"] }
 critical-section = { version = "1.2.0", features = ["std"] }
 # The sim's store: the board's NOR flash, in RAM.
 embedded-storage = "0.3.2"
+# `project`: its log, the board through its USB-C port, and cargo's messages, which give the
+# firmware's path.
+env_logger = { version = "0.11.12", optional = true }
+mseq_link = { version = "0.1.0", optional = true }
+serde_json = { version = "1.0.157", optional = true }
 
 # The kernel of the MSeq board, an STM32F413.
 [target.'cfg(target_os = "none")'.dependencies]
@@ -56,6 +61,12 @@ micromath = "2.2.0"
 # The version the HAL's RNG implements.
 rand_core = "0.9.3"
 
-# The desktop runner's docs, then the kernel's.
+[features]
+# `cargo run` and `cargo load` for an app made from mseq_rt_template, on the desktop: see
+# `project`.
+project = ["dep:env_logger", "dep:mseq_link", "dep:serde_json"]
+
+# The desktop runner's docs, with `project`, then the kernel's.
 [package.metadata.docs.rs]
+all-features = true
 targets = ["x86_64-unknown-linux-gnu", "thumbv7em-none-eabihf"]
