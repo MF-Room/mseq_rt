@@ -1,28 +1,34 @@
-//! `cargo run`: `res/` into the desktop's store, then the app on desktop mseq.
+//! `cargo run`: the store's objects into the desktop's store, then the app on desktop mseq.
 
 use std::error::Error;
 use std::path::Path;
 
 use objshelf::{ObjShelf, backend::fs::FsConfig};
 
-use super::{Read, read_res};
+use super::Objects;
 use crate::desktop::{self, Config, FsBackend, Ignore, MidiInParam};
 use crate::{App, CACHE_BYTES, STORE_BYTES};
 
-/// Runs the app `A` with `args`: `-s` for slave mode, then the MIDI port numbers.
-pub(crate) fn run<A>(root: &Path, read: Read, args: &[String]) -> Result<(), Box<dyn Error>>
+/// Writes `objects` into the desktop's store, the folder `store`, in place of all but the app's
+/// own, then plays the app `A` on desktop mseq, its screen in the terminal.
+///
+/// `ports` are `cargo run`'s arguments: `[<out port> <in port>]`, or in slave mode
+/// `-s [<out port> <clock port> <in port>]`, which follows the clock port's clock and transport. As
+/// on the board, the clock port is input 0 and the in port input 1. Without port numbers, mseq
+/// lists the ports and asks. They are checked before the store is written.
+pub fn play_desktop<A>(store: &Path, objects: Objects, ports: &[&str]) -> Result<(), Box<dyn Error>>
 where
     A: App<FsBackend> + Send + 'static,
 {
     let usage = "give MIDI port numbers: cargo run -- [<out port> <in port>], or in slave mode \
                  cargo run -- -s [<out port> <clock port> <in port>]";
-    let (slave, args) = match args {
-        [flag, args @ ..] if flag == "-s" => (true, args),
-        args => (false, args),
+    let (slave, ports) = match ports {
+        ["-s", ports @ ..] => (true, ports),
+        ports => (false, ports),
     };
-    let ports = args
+    let ports = ports
         .iter()
-        .map(|arg| arg.parse())
+        .map(|port| port.parse())
         .collect::<Result<Vec<u32>, _>>()
         .map_err(|_| usage)?;
     // The output, then the inputs: the controls, after the clock in slave mode.
@@ -32,11 +38,9 @@ where
     }
     let port = |i: usize| ports.get(i).copied();
 
-    // res/ into the store, mounted as the desktop runner mounts it.
-    let objects = read_res(root, read)?;
-    let store = root.join("target/store");
+    // The objects into the store, mounted as the desktop runner mounts it.
     let config = FsConfig {
-        dir: store.clone(),
+        dir: store.to_owned(),
         capacity: STORE_BYTES,
         direct_io: false,
     };

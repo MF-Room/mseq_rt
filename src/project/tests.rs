@@ -1,8 +1,8 @@
-//! `res/` into the objects to store, and those into the desktop's store; and the commands' usage,
-//! checked before anything is built or written.
+//! `res/` into the objects to store, and those into the desktop's store; and `cargo run`'s ports,
+//! checked before the store is written.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::{env, fs, process};
 
 use mseq_core::{Context, Instruction};
@@ -10,7 +10,8 @@ use objshelf::ObjShelf;
 use objshelf::backend::{Backend, fs::FsConfig};
 
 use super::*;
-use crate::{CACHE_BYTES, STORE_BYTES};
+use crate::desktop::FsBackend;
+use crate::{App, CACHE_BYTES, STORE_BYTES};
 
 /// A directory of the test's own, removed at the end.
 struct Dir(PathBuf);
@@ -57,11 +58,6 @@ fn stored(store: &mut ObjShelf<FsBackend>) -> Vec<(String, u32)> {
             (name, value.unwrap())
         })
         .collect()
-}
-
-/// A loading that reads nothing.
-fn read_nothing(_: &Path, _: &mut Objects) -> Result<(), Box<dyn Error>> {
-    Ok(())
 }
 
 #[test]
@@ -155,17 +151,11 @@ fn write_desktop_replaces_all_but_the_apps_own() {
 }
 
 #[test]
-fn usage_errors_come_first() {
-    // No store is written and no board asked for: the root doesn't exist.
-    let root = Path::new("/nonexistent");
-    for args in [&["--all"][..], &["--app", "--data"]] {
-        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
-        let error = load::run(root, read_nothing, &args).unwrap_err();
-        assert!(error.to_string().starts_with("usage"), "{error}");
-    }
-    for args in [&["x"][..], &["1", "2", "3"], &["-s", "1", "2", "3", "4"]] {
-        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
-        let error = run::run::<Never>(root, read_nothing, &args).unwrap_err();
+fn play_desktop_checks_the_ports_first() {
+    // No store is written: its folder can't exist.
+    let store = Path::new("/nonexistent/store");
+    for ports in [&["x"][..], &["1", "2", "3"], &["-s", "1", "2", "3", "4"]] {
+        let error = play_desktop::<Never>(store, Objects::default(), ports).unwrap_err();
         assert!(
             error.to_string().starts_with("give MIDI port numbers"),
             "{error}"
@@ -173,7 +163,7 @@ fn usage_errors_come_first() {
     }
 }
 
-/// An app that is never built: the usage is checked first.
+/// An app that is never built: the ports are checked first.
 struct Never;
 
 impl<B: Backend> App<B> for Never {

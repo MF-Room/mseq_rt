@@ -11,8 +11,7 @@ use objshelf::{self, MAX_NAME_LEN, ObjShelf, Storable};
 use super::APP;
 use crate::desktop::{FsBackend, FsError};
 
-/// The objects that `res/` gives the store, by name: the app's loading, [`Read`](super::Read),
-/// adds them.
+/// The objects that `res/` gives the store, by name: the app's own `load/` adds them.
 #[derive(Default)]
 pub struct Objects {
     objects: Vec<(String, Box<dyn Object>)>,
