@@ -5,7 +5,7 @@
 //!
 //! Built for the board's target only. The app's firmware names the app with [`run!`](crate::run),
 //! and the kernel brings the rest: the RTIC tasks below, the allocator, the logger (RTT) and the
-//! panic handler, which logs a panic and shows it on the OLED.
+//! panic handler, which logs a panic, turns the notes off and shows the panic on the OLED.
 //!
 //! ## Hardware
 //!

@@ -231,6 +231,7 @@ fn read_desktop_writes_the_new_files_only() {
         // Names that `add_files` can't give: left out.
         ("numbers/.c", 3),
         ("numbers/d/e", 4),
+        ("numbers/d\\..\\e", 7),
         ("numbers/", 5),
         ("other", 6),
     ] {

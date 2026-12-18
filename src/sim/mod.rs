@@ -300,7 +300,8 @@ where
     }
 
     /// How many times the store was written because the app asked: with [`flush`](crate::flush),
-    /// or by filling objshelf's cache with changes.
+    /// or by filling objshelf's cache with changes. Changes made through [`store`](Self::store)
+    /// that fill the cache count too: the store is written after the next call to the app.
     pub fn flushes(&self) -> usize {
         self.flushes
     }

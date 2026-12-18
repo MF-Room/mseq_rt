@@ -17,7 +17,8 @@ use crate::{App, CACHE_BYTES, STORE_BYTES};
 /// `ports` are `cargo run`'s arguments: `[<out port> <in port>]`, or in slave mode
 /// `-s [<out port> <clock port> <in port>]`, which follows the clock port's clock and transport. As
 /// on the board, the clock port is input 0 and the in port input 1. Without port numbers, mseq
-/// lists the ports and asks. They are checked before the store is written.
+/// lists the ports and asks. Their numbers are checked before the store is written, and whether
+/// they exist only after, by mseq.
 pub fn play_desktop<A>(store: &Path, objects: Objects, ports: &[&str]) -> Result<(), Box<dyn Error>>
 where
     A: App<FsBackend> + Send + 'static,

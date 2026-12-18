@@ -66,8 +66,8 @@ impl Stored {
     /// [`Objects::add_files`](super::Objects::add_files): what the app made, into `res/`.
     ///
     /// It never overwrites a file: one that exists, maybe yours, with its comments, stays as it is.
-    /// `dir` is created if needed. A name that `add_files` can't give, empty, with a `/` or starting
-    /// with `.`, is left out. An error names the object, or the file.
+    /// `dir` is created if needed. A name that `add_files` can't give, empty, with a `/` or a `\`,
+    /// or starting with `.`, is left out. An error names the object, or the file.
     pub fn write_new_files<T: Storable + Clone>(
         &mut self,
         prefix: &str,
@@ -79,7 +79,7 @@ impl Stored {
             let Some(file) = name.strip_prefix(prefix) else {
                 continue;
             };
-            if file.is_empty() || file.contains('/') || file.starts_with('.') {
+            if file.is_empty() || file.contains(['/', '\\']) || file.starts_with('.') {
                 continue;
             }
             let path = dir.join(format!("{file}.{extension}"));

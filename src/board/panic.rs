@@ -1,4 +1,5 @@
-//! The panic handler: logs the panic, shows it on the OLED, and halts. RESET starts the app again.
+//! The panic handler: logs the panic, turns off the notes on MIDI OUT, shows the panic on the
+//! OLED, and halts. RESET starts the app again.
 //!
 //! ```text
 //! Panicked at
@@ -19,6 +20,11 @@
 //! `init` does: `oled::bus` ends a cut transfer and resets I2C1, then `oled::connect` initializes
 //! the module. That takes the clocks `init` set, which [`screen_ready`] keeps once the module has
 //! answered: before that, or without a module, the panic is only logged.
+//!
+//! The notes the app played would hang on the synths: the handler sends All Notes Off (CC 123) on
+//! the 16 channels, about 15 ms of MIDI, which ends a message that the panic cut too. The USART1
+//! interrupt, which sends MIDI OUT's queue, never runs again, so the handler writes USART1 itself,
+//! once `init` has set it up.
 
 use core::cell::Cell;
 use core::fmt::{self, Write};
@@ -38,6 +44,7 @@ use stm32f4xx_hal::{
 };
 
 use crate::TEXT_LINES;
+use crate::board::midi::CC;
 use crate::board::oled::{self, Panel};
 use crate::text::{short_path, wrap};
 
@@ -49,6 +56,9 @@ const STEP_MS: u32 = 1000;
 
 /// The screen's lines for the message, under the title and the place.
 const MESSAGE_LINES: usize = TEXT_LINES - 2;
+
+/// The MIDI controller All Notes Off.
+const ALL_NOTES_OFF: u8 = 123;
 
 /// The clocks `init` set, once the OLED answered.
 static CLOCKS: Mutex<Cell<Option<Clocks>>> = Mutex::new(Cell::new(None));
@@ -69,11 +79,30 @@ fn panic(info: &PanicInfo) -> ! {
             Some(at) => error!(target: "kernel", "Panicked at {at}: {}", info.message()),
             None => error!(target: "kernel", "Panicked: {}", info.message()),
         }
+        notes_off();
         if let Some(screen) = interrupt::free(|cs| CLOCKS.borrow(cs).get()).and_then(screen) {
             show(info, screen);
         }
     }
     halt()
+}
+
+/// Sends All Notes Off on MIDI OUT's 16 channels, if `init` set USART1 up.
+fn notes_off() {
+    // SAFETY: the interrupts are off and the handler never returns: the USART1 interrupt, which
+    // writes USART1 otherwise, never runs again.
+    let usart = unsafe { &*pac::USART1::ptr() };
+    let cr1 = usart.cr1().read();
+    if cr1.ue().bit_is_clear() || cr1.te().bit_is_clear() {
+        return;
+    }
+    for channel in 0..16 {
+        for byte in [CC | channel, ALL_NOTES_OFF, 0] {
+            while usart.sr().read().txe().bit_is_clear() {}
+            usart.dr().write(|w| w.dr().set(byte.into()));
+        }
+    }
+    while usart.sr().read().tc().bit_is_clear() {}
 }
 
 /// The OLED, set up again from its peripherals, and a delay that runs with the interrupts off.
