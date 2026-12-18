@@ -1,4 +1,4 @@
-//! # mseq_rt
+//! # MSeq Runtime
 //!
 //! Write a MIDI sequencer once, and run it on the desktop or on the
 //! [MSeq board](https://github.com/MF-Room/mseq_pcb): an STM32F413 with two MIDI inputs, a MIDI

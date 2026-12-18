@@ -1,4 +1,4 @@
-# mseq_rt
+# MSeq Runtime
 
 [![crates.io](https://img.shields.io/crates/v/mseq_rt.svg)](https://crates.io/crates/mseq_rt)
 [![docs.rs](https://img.shields.io/docsrs/mseq_rt)](https://docs.rs/mseq_rt)
