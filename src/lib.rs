@@ -4,8 +4,9 @@
 //! [MSeq board](https://github.com/MF-Room/mseq_pcb).
 //!
 //! An app implements one trait, [`App`]: what it plays and what its screen shows. It is built on
-//! [mseq_core](https://crates.io/crates/mseq_core), which mseq_rt re-exports. Its data lives in an
-//! [objshelf](https://crates.io/crates/objshelf) store. Both platforms run it the same way.
+//! the [mseq_core](https://crates.io/crates/mseq_core) framework, which mseq_rt re-exports. Its data
+//! lives in an [objshelf](https://crates.io/crates/objshelf) store. Both platforms run it the same
+//! way.
 //!
 //! - **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template).
 //! - **To write it,** read the [guide].
