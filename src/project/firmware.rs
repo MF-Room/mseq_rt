@@ -12,7 +12,7 @@ const TARGET: &str = "thumbv7em-none-eabihf";
 /// cargo reports.
 ///
 /// It runs `cargo build --bin app --target thumbv7em-none-eabihf --profile board`: the package's
-/// binary `app`, with its profile `board`, as mseq_rt_template names them. Cargo's errors go to
+/// binary `app`, with its profile `board`, as mseq_app_template names them. Cargo's errors go to
 /// stderr.
 pub fn build_firmware(root: &Path) -> Result<PathBuf, Box<dyn Error>> {
     // The cargo that runs this program, if cargo runs it.

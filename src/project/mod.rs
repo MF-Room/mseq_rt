@@ -1,6 +1,6 @@
 //! `cargo run`, `cargo load` and `cargo dump` for an app made from
-//! [mseq_rt_template](https://github.com/MF-Room/mseq_rt_template): with the feature `project`, on
-//! the desktop.
+//! [mseq_app_template](https://github.com/MF-Room/mseq_app_template): with the feature `project`,
+//! on the desktop.
 //!
 //! The app's `main` builds the commands from these jobs, one function each:
 //!

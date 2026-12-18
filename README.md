@@ -24,7 +24,7 @@ screen.
 
 ## Getting started
 
-Start from [mseq_rt_template](https://github.com/MF-Room/mseq_rt_template): on GitHub, **Use this
+Start from [mseq_app_template](https://github.com/MF-Room/mseq_app_template): on GitHub, **Use this
 template**. It is an app ready to change, with the data it keeps in its store:
 
 - `cargo run` plays it on the desktop, its screen in the terminal;

@@ -34,7 +34,7 @@
 //! The [README](https://github.com/MF-Room/mseq_rt#readme) has a schematic of what an app gets the
 //! same on both platforms, and of how each provides it.
 //!
-//! **To start an app,** use [mseq_rt_template](https://github.com/MF-Room/mseq_rt_template): its
+//! **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template): its
 //! `cargo run` plays the app on the desktop, and its `cargo load` writes the app and its data to the
 //! board through the board's USB-C port, with no debug probe; `cargo dump` reads back into its
 //! files what the app made. The commands are this crate's, in `project`, with the feature
@@ -105,7 +105,7 @@
 //!
 //! `cargo run` runs it on the desktop. For the board, its `.cargo/config.toml` links the firmware
 //! with flip-link and `-Tlink.x` (this crate provides `memory.x`), and a profile of its own builds
-//! it with LTO: cargo takes neither from a dependency. mseq_rt_template has both, and writes the
+//! it with LTO: cargo takes neither from a dependency. mseq_app_template has both, and writes the
 //! firmware to the board with [mseq_link](https://crates.io/crates/mseq_link), through its USB-C
 //! port; with an STLink, probe-rs flashes it and shows its log. The repository's
 //! [`demo/`](https://github.com/MF-Room/mseq_rt/tree/main/demo) is such an app, with a value kept in
