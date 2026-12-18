@@ -9,11 +9,12 @@ Write a MIDI sequencer once, and run it on the desktop or on the MSeq board: the
 of [mseq_pcb](https://github.com/MF-Room/mseq_pcb), an STM32F413 with two MIDI inputs, a MIDI
 output, an OLED screen and a NOR flash.
 
-An app implements one trait, `App`: what it plays and what its screen shows. It is built on
-[mseq_core](https://crates.io/crates/mseq_core). Its [objshelf](https://crates.io/crates/objshelf)
-store belongs to the platform, which passes it to each call and writes its changes in the background
-when the app calls `flush`. Both platforms run the app the same way: the same steps in the same
-order, in master or slave mode, the same store, the same screen.
+An app implements one trait, `App`: what it plays and what its screen shows. It is built on the
+[mseq_core](https://crates.io/crates/mseq_core) framework. Its
+[objshelf](https://crates.io/crates/objshelf) store belongs to the platform, which passes it to each
+call and writes its changes in the background when the app calls `flush`. Both platforms run the app
+the same way: the same steps in the same order, in master or slave mode, the same store, the same
+screen.
 
 <p align="center">
   <img src="docs/architecture.svg"
