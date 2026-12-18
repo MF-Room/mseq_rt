@@ -28,15 +28,17 @@
 //!
 //! **In a test,** on the desktop target, `sim::Sim` runs the app as the board does, but with no MIDI
 //! port and no clock: step by step, inputs given at any step, what it sends recorded with its step,
-//! and its store on the board's flash, kept in RAM. A bar takes microseconds.
+//! and its store on the board's flash, kept in RAM. A bar takes microseconds. `sim::HeapMeter`
+//! measures the heap the app takes, to compare with the board's [`HEAP_SIZE`].
 //!
 //! The [README](https://github.com/MF-Room/mseq_rt#readme) has a schematic of what an app gets the
 //! same on both platforms, and of how each provides it.
 //!
 //! **To start an app,** use [mseq_rt_template](https://github.com/MF-Room/mseq_rt_template): its
 //! `cargo run` plays the app on the desktop, and its `cargo load` writes the app and its data to the
-//! board through the board's USB-C port, with no debug probe. Both commands are this crate's, in
-//! `project`, with the feature `project`: `cargo update` brings their fixes to every app.
+//! board through the board's USB-C port, with no debug probe; `cargo dump` reads back into its
+//! files what the app made. The commands are this crate's, in `project`, with the feature
+//! `project`: `cargo update` brings their fixes to every app.
 //!
 //! The board's side of the crate is documented for its target, on docs.rs's
 //! [`thumbv7em-none-eabihf` page](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/):
@@ -146,6 +148,13 @@ pub const STORE_BYTES: usize = 512 * 4096;
 /// About how many bytes of RAM the store's cached objects take: objshelf's RAM budget, the same on
 /// both platforms.
 pub const CACHE_BYTES: usize = 32 * 1024;
+
+/// Bytes of the board's heap. It holds what the app loads from the store (its objects in
+/// objshelf's cache, of up to [`CACHE_BYTES`], and its own copies), the instructions of each tick
+/// and the input batches, with room to spare. The heap is reserved whole, out of the STM32F413's
+/// 320 KiB of SRAM, and most of the rest goes to the stack. In a test, on the desktop,
+/// `sim::HeapMeter` measures how much of it the app takes.
+pub const HEAP_SIZE: usize = 128 * 1024;
 
 /// Whether the sequencer makes its own clock, or follows an external one: see [`mode`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

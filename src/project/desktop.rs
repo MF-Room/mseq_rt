@@ -1,4 +1,5 @@
-//! `cargo run`: the store's objects into the desktop's store, then the app on desktop mseq.
+//! The desktop's store: `cargo run` writes the store's objects into it, then plays the app on
+//! desktop mseq, and `cargo dump --desktop` reads it back.
 
 use std::error::Error;
 use std::path::Path;
@@ -6,11 +7,12 @@ use std::path::Path;
 use objshelf::{ObjShelf, backend::fs::FsConfig};
 
 use super::Objects;
+use super::stored::{Store, Stored, print_written};
 use crate::desktop::{self, Config, FsBackend, Ignore, MidiInParam};
 use crate::{App, CACHE_BYTES, STORE_BYTES};
 
-/// Writes `objects` into the desktop's store, the folder `store`, in place of all but the app's
-/// own, then plays the app `A` on desktop mseq, its screen in the terminal.
+/// Writes `objects` into the desktop's store, the folder `store`, in place of all it holds, then
+/// plays the app `A` on desktop mseq, its screen in the terminal.
 ///
 /// `ports` are `cargo run`'s arguments: `[<out port> <in port>]`, or in slave mode
 /// `-s [<out port> <clock port> <in port>]`, which follows the clock port's clock and transport. As
@@ -38,14 +40,7 @@ where
     }
     let port = |i: usize| ports.get(i).copied();
 
-    // The objects into the store, mounted as the desktop runner mounts it.
-    let config = FsConfig {
-        dir: store.to_owned(),
-        capacity: STORE_BYTES,
-        direct_io: false,
-    };
-    let mut shelf = ObjShelf::<FsBackend>::mount(config, CACHE_BYTES, || {})
-        .map_err(|e| format!("Store: {e:?}"))?;
+    let mut shelf = mount(store)?;
     objects
         .write_desktop(&mut shelf)
         .map_err(|e| format!("Store: {e:?}"))?;
@@ -71,4 +66,30 @@ where
     };
     desktop::run::<A>(Config::new(store), port(0), inputs)?;
     Ok(())
+}
+
+/// Reads the desktop's store, the folder `store`, that `cargo run` wrote and its app changed: hands
+/// it to `dump`, the app's own `load/`, which writes into `res/` what it keeps, then prints the
+/// files written. `cargo dump --desktop`.
+pub fn read_desktop(
+    store: &Path,
+    dump: impl FnOnce(&mut Stored) -> Result<(), Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    if !store.is_dir() {
+        return Err(format!("{}: no store, `cargo run` writes it", store.display()).into());
+    }
+    let mut stored = Stored::new(Store::Desktop(mount(store)?));
+    dump(&mut stored)?;
+    print_written(&stored.unmount()?);
+    Ok(())
+}
+
+/// The desktop's store, the folder `store`, mounted as the desktop runner mounts it.
+fn mount(store: &Path) -> Result<ObjShelf<FsBackend>, Box<dyn Error>> {
+    let config = FsConfig {
+        dir: store.to_owned(),
+        capacity: STORE_BYTES,
+        direct_io: false,
+    };
+    Ok(ObjShelf::mount(config, CACHE_BYTES, || {}).map_err(|e| format!("Store: {e:?}"))?)
 }

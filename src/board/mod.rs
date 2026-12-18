@@ -319,7 +319,7 @@ mod app {
             target: "kernel",
             "Ready, heap {} of {} bytes used",
             heap::used(),
-            heap::HEAP_SIZE
+            crate::HEAP_SIZE
         );
 
         (

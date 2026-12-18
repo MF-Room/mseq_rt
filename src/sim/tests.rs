@@ -1,5 +1,7 @@
 //! The sim, with a probe app: what goes out on which step, the inputs, the clock source in slave
-//! mode, the store, each sim's platform, the end, the screen.
+//! mode, the store, each sim's platform, the end, the screen; and the heap meter.
+
+use std::alloc::{GlobalAlloc, Layout};
 
 use mseq_core::{Instruction, MidiNote, Note};
 use objshelf::Handle;
@@ -374,4 +376,26 @@ fn the_ram_flash_is_nor_flash() {
         flash.read(STORE_BYTES as u32, &mut byte),
         Err(NorFlashErrorKind::OutOfBounds)
     );
+}
+
+#[test]
+fn heap_meter_counts_the_peak_above_the_start() {
+    let meter = HeapMeter::new();
+    let big = Layout::from_size_align(1000, 8).unwrap();
+    let small = Layout::from_size_align(300, 8).unwrap();
+    // SAFETY: each block is freed once, with the layout it was allocated with.
+    unsafe {
+        // In use before: not counted, nor is its freeing.
+        let before = meter.alloc(big);
+        let ((), peak) = meter.peak(|| {
+            let a = meter.alloc(small);
+            let b = meter.alloc(small);
+            meter.dealloc(a, small);
+            meter.dealloc(before, big);
+            let c = meter.alloc(small);
+            meter.dealloc(b, small);
+            meter.dealloc(c, small);
+        });
+        assert_eq!(peak, 600);
+    }
 }

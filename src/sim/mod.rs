@@ -15,6 +15,9 @@
 //! What the app reads from the platform, [`flush`](crate::flush), [`mode`](crate::mode) and
 //! [`seed`](crate::seed), is each sim's own, so tests run side by side.
 //!
+//! [`HeapMeter`], made the test program's allocator, measures the heap the app takes while it
+//! runs in a sim, for a test that it fits the board's [`HEAP_SIZE`](crate::HEAP_SIZE).
+//!
 //! # Example
 //!
 //! An app that plays C4 (MIDI note 48) on each beat, transposed by CC 1:
@@ -85,8 +88,11 @@
 //! sim.finish().unwrap();
 //! ```
 
+mod meter;
 #[cfg(test)]
 mod tests;
+
+pub use meter::HeapMeter;
 
 use std::cell::{Cell, RefCell};
 use std::convert::Infallible;

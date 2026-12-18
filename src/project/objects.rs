@@ -6,10 +6,11 @@ use std::io;
 use std::path::Path;
 
 use mseq_link::Shelf;
+use objshelf::backend::Backend;
 use objshelf::{self, MAX_NAME_LEN, ObjShelf, Storable};
 
-use super::APP;
 use crate::desktop::{FsBackend, FsError};
+use crate::sim::{RamBackend, RamFlash};
 
 /// The objects that `res/` gives the store, by name: the app's own `load/` adds them.
 #[derive(Default)]
@@ -20,8 +21,7 @@ pub struct Objects {
 impl Objects {
     /// Adds `value`, to be stored as `name`.
     ///
-    /// Refused: a name added already, longer than objshelf's [`MAX_NAME_LEN`] bytes, or starting
-    /// with [`APP`], as the app's own objects do.
+    /// Refused: a name added already, or longer than objshelf's [`MAX_NAME_LEN`] bytes.
     pub fn insert<T: Storable>(
         &mut self,
         name: impl Into<String>,
@@ -30,9 +30,6 @@ impl Objects {
         let name = name.into();
         if name.len() > MAX_NAME_LEN {
             return Err(format!("{name}: longer than {MAX_NAME_LEN} bytes").into());
-        }
-        if name.starts_with(APP) {
-            return Err(format!("{name}: the names starting with {APP} are the app's").into());
         }
         if self.objects.iter().any(|(added, _)| *added == name) {
             return Err(format!("{name}: added twice").into());
@@ -90,30 +87,41 @@ impl Objects {
         self.objects.is_empty()
     }
 
-    /// Writes the objects into the desktop's store, in place of all but the app's own.
+    /// Writes the objects into `flash`, the board's NOR flash in the [`sim`](crate::sim), as
+    /// `cargo load` writes them into the board's: in place of all the store holds, each written to
+    /// the flash in turn. For a test that `res/` fits the board.
+    ///
+    /// It fails where `cargo load` would, and the error names the object: one over the store's
+    /// RAM budget, [`CACHE_BYTES`](crate::CACHE_BYTES), or one that the flash,
+    /// [`STORE_BYTES`](crate::STORE_BYTES), has no room left for.
+    pub fn write_sim(self, flash: &RamFlash) -> Result<(), Box<dyn Error>> {
+        let mut store = flash.mount().map_err(|e| format!("Store: {e:?}"))?;
+        clear(&mut store).map_err(|e| format!("Store: {e:?}"))?;
+        for (name, object) in self.objects {
+            object
+                .insert_sim(&mut store, &name)
+                .map_err(|e| format!("{name}: {e:?}"))?;
+        }
+        store.unmount().map_err(|e| format!("Store: {e:?}"))?;
+        Ok(())
+    }
+
+    /// Writes the objects into the desktop's store, in place of all it holds.
     pub(crate) fn write_desktop(
         self,
         store: &mut ObjShelf<FsBackend>,
     ) -> Result<(), objshelf::Error<FsError>> {
-        for name in objshelf::list(store) {
-            if !name.starts_with(APP) {
-                // Neither `get` nor `remove` checks the type: any object goes.
-                let handle = objshelf::get::<(), _>(store, &name)?;
-                objshelf::remove(store, handle)?;
-            }
-        }
+        clear(store)?;
         for (name, object) in self.objects {
             object.insert_desktop(store, &name)?;
         }
         Ok(())
     }
 
-    /// Writes the objects into the board's store, in place of all but the app's own.
+    /// Writes the objects into the board's store, in place of all it holds.
     pub(crate) fn write_board(self, shelf: &mut Shelf) -> Result<(), mseq_link::Error> {
         for name in shelf.list() {
-            if !name.starts_with(APP) {
-                shelf.remove(&name)?;
-            }
+            shelf.remove(&name)?;
         }
         for (name, object) in self.objects {
             object.insert_board(shelf, &name)?;
@@ -122,7 +130,31 @@ impl Objects {
     }
 }
 
-/// An object of any type, as the two stores take it.
+/// Removes all the objects of `store`, and writes the removals.
+fn clear<B: Backend>(store: &mut ObjShelf<B>) -> Result<(), objshelf::Error<B::Error>> {
+    for name in objshelf::list(store) {
+        // Neither `get` nor `remove` checks the type: any object goes.
+        let handle = objshelf::get::<(), _>(store, &name)?;
+        objshelf::remove(store, handle)?;
+    }
+    objshelf::flush(store)?;
+    Ok(())
+}
+
+/// Adds `value` to `store` as `name`, and writes it at once, as `cargo load` does: a failed write
+/// is this object's, and the cache, with no other change, has room for any object that fits it at
+/// all.
+fn insert<T: Storable, B: Backend>(
+    store: &mut ObjShelf<B>,
+    name: &str,
+    value: T,
+) -> Result<(), objshelf::Error<B::Error>> {
+    objshelf::insert(store, name, value)?.expect("a store without changes takes any object");
+    objshelf::flush(store)?;
+    Ok(())
+}
+
+/// An object of any type, as the stores take it.
 trait Object {
     /// Adds it to the desktop's store as `name`.
     fn insert_desktop(
@@ -130,6 +162,13 @@ trait Object {
         store: &mut ObjShelf<FsBackend>,
         name: &str,
     ) -> Result<(), objshelf::Error<FsError>>;
+
+    /// Adds it to the store of the sim's flash as `name`.
+    fn insert_sim(
+        self: Box<Self>,
+        store: &mut ObjShelf<RamBackend>,
+        name: &str,
+    ) -> Result<(), objshelf::Error<<RamBackend as Backend>::Error>>;
 
     /// Adds it to the board's store as `name`.
     fn insert_board(self: Box<Self>, shelf: &mut Shelf, name: &str)
@@ -142,10 +181,15 @@ impl<T: Storable> Object for T {
         store: &mut ObjShelf<FsBackend>,
         name: &str,
     ) -> Result<(), objshelf::Error<FsError>> {
-        // Each change written first: the cache then has room for any object that fits it at all.
-        objshelf::flush(store)?;
-        objshelf::insert(store, name, *self)?.expect("a store without changes takes any object");
-        Ok(())
+        insert(store, name, *self)
+    }
+
+    fn insert_sim(
+        self: Box<Self>,
+        store: &mut ObjShelf<RamBackend>,
+        name: &str,
+    ) -> Result<(), objshelf::Error<<RamBackend as Backend>::Error>> {
+        insert(store, name, *self)
     }
 
     fn insert_board(

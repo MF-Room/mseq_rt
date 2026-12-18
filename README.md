@@ -29,9 +29,10 @@ template**. It is an app ready to change, with the data it keeps in its store:
 
 - `cargo run` plays it on the desktop, its screen in the terminal;
 - `cargo load` writes it and its data to the board, through the board's USB-C port, with no debug
-  probe ([mseq_link](https://github.com/MF-Room/mseq_link) does it).
+  probe ([mseq_link](https://github.com/MF-Room/mseq_link) does it);
+- `cargo dump` reads back into its data's files what the app made on the board.
 
-Both commands are mseq_rt's, in `project`, with the feature `project`: `cargo update` brings their
+The commands are mseq_rt's, in `project`, with the feature `project`: `cargo update` brings their
 fixes to every app made from the template. Its README lists what to install.
 
 ## Setting up an app by hand

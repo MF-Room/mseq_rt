@@ -62,8 +62,8 @@ micromath = "2.2.0"
 rand_core = "0.9.3"
 
 [features]
-# `cargo run` and `cargo load` for an app made from mseq_rt_template, on the desktop: see
-# `project`.
+# `cargo run`, `cargo load` and `cargo dump` for an app made from mseq_rt_template, on the
+# desktop: see `project`.
 project = ["dep:env_logger", "dep:mseq_link", "dep:serde_json"]
 
 # The desktop runner's docs, with `project`, then the kernel's.
