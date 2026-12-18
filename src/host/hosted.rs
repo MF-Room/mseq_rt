@@ -20,8 +20,14 @@ pub struct Hosted<A, B: Backend> {
 impl<A: App<B>, B: Backend> Hosted<A, B> {
     /// Builds the app on the store, mounted, once `platform` is what [`flush`](crate::flush),
     /// [`mode`](crate::mode) and [`seed`](crate::seed) give it.
-    pub fn new(mut store: ObjShelf<B>, platform: Platform) -> Self {
+    pub fn new(store: ObjShelf<B>, platform: Platform) -> Self {
         platform.install();
+        Self::build(store)
+    }
+
+    /// Builds the app on the store, mounted, with the platform it reads already set: installed, or
+    /// scoped to the thread by a `Sim` (see `Platform::scoped`).
+    pub(crate) fn build(mut store: ObjShelf<B>) -> Self {
         let app = A::new(&mut store);
         Self { app, store }
     }
@@ -29,6 +35,12 @@ impl<A: App<B>, B: Backend> Hosted<A, B> {
     /// The store, for the platform to write its changes, under the lock that holds this.
     pub fn store(&mut self) -> &mut ObjShelf<B> {
         &mut self.store
+    }
+
+    /// The store, once the app is done with it, for the sim to unmount.
+    #[cfg(not(target_os = "none"))]
+    pub(crate) fn into_store(self) -> ObjShelf<B> {
+        self.store
     }
 
     /// What the screen shows now: see [`App::screen`].

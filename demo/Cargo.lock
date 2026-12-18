@@ -1156,9 +1156,9 @@ dependencies = [
 
 [[package]]
 name = "mseq"
-version = "5.1.0"
+version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "687de3ae458ab4687dc9c31f4b1d24ab31461e810a08dca806652c861fe30a21"
+checksum = "eef9cb113cb9cdf229dfb940db7de6fd2c60235d82ff3d4b25e89722ff31b092"
 dependencies = [
  "csv",
  "fs-err",
@@ -1174,9 +1174,9 @@ dependencies = [
 
 [[package]]
 name = "mseq_core"
-version = "2.2.0"
+version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68b69d35644c97a0b7cd536594e9210aa8888ab01102b2d9869f687c65998514"
+checksum = "bca8d9000c6cdc237035a385efc545c542290e906f57b7ea76dbe4d14ae0bf2a"
 dependencies = [
  "get-size2",
  "hashbrown",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "mseq_rt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cortex-m",
  "cortex-m-semihosting",
@@ -1207,6 +1207,7 @@ dependencies = [
  "embedded-graphics",
  "embedded-hal 1.0.0",
  "embedded-hal-bus",
+ "embedded-storage",
  "heapless",
  "log",
  "micromath",
@@ -1214,7 +1215,6 @@ dependencies = [
  "mseq_core",
  "mseq_drivers",
  "objshelf",
- "panic-rtt-target",
  "rand_core 0.9.5",
  "rtic",
  "rtic-monotonics",
@@ -1226,9 +1226,9 @@ dependencies = [
 
 [[package]]
 name = "mseq_tracks"
-version = "3.0.0"
+version = "4.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90828cdc9046b3b7c6e8e9c7b3d521e19d29535b35a3c08c32e939baeb10400c"
+checksum = "141f71fd2ce6032bc29f5f82c6a1999e1bcf1970a560fb3826e4a50d7a335a43"
 dependencies = [
  "csv",
  "fs-err",
@@ -1349,17 +1349,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "panic-rtt-target"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a8116ffce1f89818647b84fba66d16cfdf3c0bee3c9320e606588d3e7415ce7"
-dependencies = [
- "critical-section",
- "portable-atomic",
- "rtt-target",
-]
 
 [[package]]
 name = "parking_lot"

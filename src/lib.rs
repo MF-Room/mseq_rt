@@ -1,4 +1,4 @@
-//! # mseq_rt
+//! # MSeq Runtime
 //!
 //! Write a MIDI sequencer once, and run it on the desktop or on the
 //! [MSeq board](https://github.com/MF-Room/mseq_pcb): an STM32F413 with two MIDI inputs, a MIDI
@@ -26,12 +26,21 @@
 //! [`mseq_core`] and [`objshelf`], so that the app and the platforms use the same versions of the
 //! types they share.
 //!
+//! **In a test,** on the desktop target, `sim::Sim` runs the app as the board does, but with no MIDI
+//! port and no clock: step by step, inputs given at any step, what it sends recorded with its step,
+//! and its store on the board's flash, kept in RAM. A bar takes microseconds. `sim::HeapMeter`
+//! measures the heap the app takes, to compare with the board's [`HEAP_SIZE`].
+//!
 //! The [README](https://github.com/MF-Room/mseq_rt#readme) has a schematic of what an app gets the
 //! same on both platforms, and of how each provides it.
 //!
-//! **To start an app,** use [mseq_rt_template](https://github.com/MF-Room/mseq_rt_template): its
+//! **New to mseq_rt?** The [guide] shows how to write an app, chapter by chapter.
+//!
+//! **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template): its
 //! `cargo run` plays the app on the desktop, and its `cargo load` writes the app and its data to the
-//! board through the board's USB-C port, with no debug probe.
+//! board through the board's USB-C port, with no debug probe; `cargo dump` reads back into its
+//! files what the app made. The commands are this crate's, in `project`, with the feature
+//! `project`: `cargo update` brings their fixes to every app.
 //!
 //! The board's side of the crate is documented for its target, on docs.rs's
 //! [`thumbv7em-none-eabihf` page](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/):
@@ -44,7 +53,7 @@
 //! A note on every beat, and the beat on the screen:
 //!
 //! ```
-//! use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note};
+//! use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note, TICKS_PER_BEAT};
 //! use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 //! use mseq_rt::App;
 //!
@@ -61,15 +70,15 @@
 //!     }
 //!
 //!     fn update(&mut self, context: &mut Context, _store: &mut ObjShelf<B>) -> Vec<Instruction> {
-//!         if !context.get_step().is_multiple_of(24) {
+//!         if !context.get_step().is_multiple_of(TICKS_PER_BEAT) {
 //!             return vec![];
 //!         }
 //!         let midi_note = MidiNote::new(Note::C, 4, 100);
-//!         vec![Instruction::PlayNote { midi_note, len: 12, channel_id: 1 }]
+//!         vec![Instruction::PlayNote { midi_note, len: TICKS_PER_BEAT / 2, channel_id: 1 }]
 //!     }
 //!
 //!     fn screen(&self, context: &Context) -> String {
-//!         format!("Beat {}", context.get_step() / 24)
+//!         format!("Beat {}", context.get_step() / TICKS_PER_BEAT)
 //!     }
 //! }
 //! ```
@@ -98,7 +107,7 @@
 //!
 //! `cargo run` runs it on the desktop. For the board, its `.cargo/config.toml` links the firmware
 //! with flip-link and `-Tlink.x` (this crate provides `memory.x`), and a profile of its own builds
-//! it with LTO: cargo takes neither from a dependency. mseq_rt_template has both, and writes the
+//! it with LTO: cargo takes neither from a dependency. mseq_app_template has both, and writes the
 //! firmware to the board with [mseq_link](https://crates.io/crates/mseq_link), through its USB-C
 //! port; with an STLink, probe-rs flashes it and shows its log. The repository's
 //! [`demo/`](https://github.com/MF-Room/mseq_rt/tree/main/demo) is such an app, with a value kept in
@@ -113,8 +122,13 @@ extern crate alloc;
 pub mod board;
 #[cfg(not(target_os = "none"))]
 pub mod desktop;
+pub mod guide;
 pub mod host;
+#[cfg(all(not(target_os = "none"), feature = "project"))]
+pub mod project;
 mod seed;
+#[cfg(not(target_os = "none"))]
+pub mod sim;
 mod text;
 
 pub use mseq_core;
@@ -138,6 +152,13 @@ pub const STORE_BYTES: usize = 512 * 4096;
 /// both platforms.
 pub const CACHE_BYTES: usize = 32 * 1024;
 
+/// Bytes of the board's heap. It holds what the app loads from the store (its objects in
+/// objshelf's cache, of up to [`CACHE_BYTES`], and its own copies), the instructions of each tick
+/// and the input batches, with room to spare. The heap is reserved whole, out of the STM32F413's
+/// 320 KiB of SRAM, and most of the rest goes to the stack. In a test, on the desktop,
+/// `sim::HeapMeter` measures how much of it the app takes.
+pub const HEAP_SIZE: usize = 128 * 1024;
+
 /// Whether the sequencer makes its own clock, or follows an external one: see [`mode`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
@@ -154,7 +175,8 @@ pub enum Mode {
 /// written yet fill its cache.
 ///
 /// `flush`, [`mode`] and [`seed`] give what the platform set when it built the app, for the whole
-/// run. Before that, as in a test that builds an app itself, `flush` does nothing, the mode is
+/// run. A `sim::Sim` gives its own, to the app it runs only, so that tests run side by side. Before
+/// a platform builds an app, as in a test that builds one itself, `flush` does nothing, the mode is
 /// [`Mode::Master`] and the seed 0.
 pub fn flush() {
     (Platform::current().flush)()
@@ -218,7 +240,8 @@ pub trait App<B: Backend>: Sized {
     /// paused: call [`Context::start`] to play.
     fn init(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
 
-    /// Called on each step, 24 a beat: what plays on it. See [`mseq_core::Conductor::update`].
+    /// Called on each step, [`TICKS_PER_BEAT`](mseq_core::TICKS_PER_BEAT) a beat: what plays on it.
+    /// See [`mseq_core::Conductor::update`].
     fn update(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
 
     /// Called on each message from an input, but the clock source's transport: see

@@ -9,7 +9,8 @@
 //!
 //! A reset does not reset the module: one that lands while the kernel draws, as the RESET button's
 //! may, leaves it holding SDA low. The check first ends that transfer, with mseq_drivers'
-//! `free_bus`.
+//! `free_bus`. A panic does the same: the panic handler sets the screen up again with `bus` and
+//! `connect`, to show it.
 
 use core::hint;
 

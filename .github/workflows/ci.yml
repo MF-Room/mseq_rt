@@ -38,18 +38,18 @@ jobs:
           (cd tester && cargo fmt --check)
 
       - name: clippy (desktop)
-        run: cargo clippy --locked --all-targets -- -D warnings -D missing_docs
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings -D missing_docs
 
       - name: clippy (board)
         run: cargo clippy --locked --target thumbv7em-none-eabihf -- -D warnings -D missing_docs
 
       - name: test
-        run: cargo test --locked
+        run: cargo test --locked --all-features
 
       - name: doc (as docs.rs, for both targets)
         run: |
-          cargo doc --locked --no-deps
-          cargo doc --locked --no-deps --target thumbv7em-none-eabihf
+          cargo doc --locked --no-deps --all-features
+          cargo doc --locked --no-deps --all-features --target thumbv7em-none-eabihf
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -58,12 +58,17 @@ jobs:
       - name: package
         run: cargo package --locked
 
-      # Checked only: linking the firmware needs flip-link, and running it the board.
+      # The firmware is checked only: linking it needs flip-link, and running it the board. The
+      # app itself runs in the sim, on the host.
       - name: clippy (demo, on both targets)
         working-directory: demo
         run: |
-          cargo clippy --locked -- -D warnings -D missing_docs
+          cargo clippy --locked --all-targets -- -D warnings -D missing_docs
           cargo clippy --locked --target thumbv7em-none-eabihf -- -D warnings -D missing_docs
+
+      - name: test (demo, in the sim)
+        working-directory: demo
+        run: cargo test --locked
 
       - name: clippy (tester)
         working-directory: tester

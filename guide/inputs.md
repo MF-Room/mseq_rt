@@ -1,0 +1,78 @@
+# Inputs
+
+`handle_input` is called for each MIDI message the app receives, between two steps, with the
+input it came from:
+
+| `input_id` | On the board | On your computer, with the template |
+|---|---|---|
+| 0 | MIDI IN 1 | the port of `cargo run -- <out> <in>` |
+| 1 | MIDI IN 2 | in slave mode, `cargo run -- -s <out> <clock> <in>`: the in port, the clock port being 0 |
+
+The messages are [`MidiMessage`]s: `NoteOn`, `NoteOff`, `CC` (a knob or a button), `PC` and
+`PitchBend`, each with its channel.
+
+## Knobs, buttons and notes
+
+```rust
+use mseq_rt::mseq_core::{Instruction, MidiMessage};
+
+struct Controls {
+    pattern: usize,
+    patterns: usize,
+    muted: bool,
+}
+
+impl Controls {
+    /// What the app does with a message, in its `handle_input`.
+    fn input(&mut self, message: MidiMessage) -> Vec<Instruction> {
+        match message {
+            // A knob, CC 20: its 0 to 127 picks one of the patterns.
+            MidiMessage::CC { controller: 20, value, .. } => {
+                self.pattern = usize::from(value) * self.patterns / 128;
+                vec![]
+            }
+            // A button, CC 21: 127 when pressed, 0 when released.
+            MidiMessage::CC { controller: 21, value, .. } if value > 0 => {
+                self.muted = !self.muted;
+                vec![]
+            }
+            // The notes you play go out as they came in.
+            MidiMessage::NoteOn { .. } | MidiMessage::NoteOff { .. } => {
+                vec![Instruction::MidiMessage { midi_message: message }]
+            }
+            _ => vec![],
+        }
+    }
+}
+
+let mut controls = Controls { pattern: 0, patterns: 8, muted: false };
+controls.input(MidiMessage::CC { channel: 1, controller: 20, value: 127 });
+assert_eq!(controls.pattern, 7);
+```
+
+- **Releases:** many keyboards release a key with a `NoteOn` of velocity 0, not a `NoteOff`. If
+  the app records or holds notes, treat both as a release.
+- **When it plays:** the next step is already prepared when a message comes in. What the message
+  changes plays from the step after.
+- **MIDI THRU** on the board copies MIDI IN 1 in hardware: the app doesn't need to pass on what
+  comes in for it to reach another device.
+
+## Master and slave
+
+`mseq_rt::mode()` says which one the app runs in, for the whole run:
+
+- **Master:** the app makes its own clock, at the tempo of `context.set_bpm`.
+- **Slave:** it follows the clock, Start, Stop and Continue of input 0 (MIDI IN 1 on the board).
+  Those don't reach `handle_input`; the other messages of input 0 do. The tempo is the master's:
+  `context.get_bpm()` is `None` until a beat has been measured, and again once the clock stops,
+  when `context_changed` is called.
+
+On the board, switch SW3 picks the mode, read at boot: MST or SLV. On your computer, `-s` does.
+`context.start()` in `init` is right for both: in slave mode, the app then waits for the master's
+Start.
+
+**API:** [`MidiMessage`], [`mode`], [`Conductor::handle_input`].
+
+[`MidiMessage`]: https://docs.rs/mseq_core/latest/mseq_core/enum.MidiMessage.html
+[`mode`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.mode.html
+[`Conductor::handle_input`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Conductor.html#method.handle_input

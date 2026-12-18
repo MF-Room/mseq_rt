@@ -24,7 +24,9 @@ use alloc::{format, string::String, vec, vec::Vec};
 use core::fmt::Debug;
 
 use log::{debug, error, info};
-use mseq_rt::mseq_core::{Context, DeteTrack, Instruction, MidiMessage, MidiNote, Note, Track};
+use mseq_rt::mseq_core::{
+    Context, DeteTrack, Instruction, MidiMessage, MidiNote, Note, TICKS_PER_BEAT, Track,
+};
 use mseq_rt::objshelf::{self, Handle, ObjShelf, Storable, backend::Backend};
 use mseq_rt::{App, Mode};
 
@@ -136,7 +138,7 @@ where
         let bpm = context
             .get_bpm()
             .map_or_else(|| "---".into(), |bpm| format!("{bpm}"));
-        let beat = context.get_step() / 24;
+        let beat = context.get_step() / TICKS_PER_BEAT;
         let state = if context.is_paused() {
             "Paused"
         } else {
@@ -274,7 +276,10 @@ fn default_track() -> DeteTrack {
     let notes = [Note::C, Note::E, Note::G, Note::B]
         .into_iter()
         .zip(0..)
-        .map(|(note, beat)| (MidiNote::new(note, 4, 100), beat * 24, 12))
+        .map(|(note, beat)| {
+            let midi_note = MidiNote::new(note, 4, 100);
+            (midi_note, beat * TICKS_PER_BEAT, TICKS_PER_BEAT / 2)
+        })
         .collect();
-    DeteTrack::new(96, notes, Note::C, 1, "demo")
+    DeteTrack::new(4 * TICKS_PER_BEAT, notes, Note::C, 1, "demo")
 }
