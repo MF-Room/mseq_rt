@@ -4,28 +4,29 @@ A track is a loop of notes. mseq_core's [`DeteTrack`] plays one: you give it its
 and its MIDI channel, and on each step it returns the instructions of that step.
 
 ```rust
-use mseq_rt::mseq_core::{DeteTrack, MidiNote, Note, Track};
+use mseq_rt::mseq_core::{DeteTrack, MidiNote, Note, TICKS_PER_BEAT, Track};
 
 // A bar of bass on channel 2: C on each beat, and a D-sharp on the last sixteenth note.
 // Each note is (note, the step it starts on, its length in steps).
+let beat = TICKS_PER_BEAT;
 let notes = vec![
-    (MidiNote::new(Note::C, 2, 100), 0, 12),
-    (MidiNote::new(Note::C, 2, 100), 24, 12),
-    (MidiNote::new(Note::C, 2, 100), 48, 12),
-    (MidiNote::new(Note::C, 2, 100), 72, 12),
-    (MidiNote::new(Note::DS, 2, 110), 90, 6),
+    (MidiNote::new(Note::C, 2, 100), 0, beat / 2),
+    (MidiNote::new(Note::C, 2, 100), beat, beat / 2),
+    (MidiNote::new(Note::C, 2, 100), 2 * beat, beat / 2),
+    (MidiNote::new(Note::C, 2, 100), 3 * beat, beat / 2),
+    (MidiNote::new(Note::DS, 2, 110), 4 * beat - beat / 4, beat / 4),
 ];
-let mut bass = DeteTrack::new(96, notes, Note::C, 2, "bass");
+let mut bass = DeteTrack::new(4 * beat, notes, Note::C, 2, "bass");
 
 // In `update`: the notes of the step. The track loops, so any step works.
-let instructions = bass.play_step(96 + 24);
+let instructions = bass.play_step(5 * beat);
 assert_eq!(instructions.len(), 1);
 ```
 
 - **Transpose:** `bass.transpose(Some(Note::F))` moves the track from its root, `Note::C` above, to
   F. `transpose(None)` takes it back.
 - **Switch on the bar:** to change tracks on the next bar rather than at once, keep the choice and
-  apply it in `update` when `step % 96 == 0`.
+  apply it in `update` when `step % (4 * TICKS_PER_BEAT) == 0`.
 - **Your own track:** implement the [`Track`] trait, whose `play_step` returns the instructions of a
   step, for anything that isn't a fixed loop: a random walk, a Euclidean rhythm.
 

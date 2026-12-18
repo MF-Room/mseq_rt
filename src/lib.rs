@@ -53,7 +53,7 @@
 //! A note on every beat, and the beat on the screen:
 //!
 //! ```
-//! use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note};
+//! use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note, TICKS_PER_BEAT};
 //! use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 //! use mseq_rt::App;
 //!
@@ -70,15 +70,15 @@
 //!     }
 //!
 //!     fn update(&mut self, context: &mut Context, _store: &mut ObjShelf<B>) -> Vec<Instruction> {
-//!         if !context.get_step().is_multiple_of(24) {
+//!         if !context.get_step().is_multiple_of(TICKS_PER_BEAT) {
 //!             return vec![];
 //!         }
 //!         let midi_note = MidiNote::new(Note::C, 4, 100);
-//!         vec![Instruction::PlayNote { midi_note, len: 12, channel_id: 1 }]
+//!         vec![Instruction::PlayNote { midi_note, len: TICKS_PER_BEAT / 2, channel_id: 1 }]
 //!     }
 //!
 //!     fn screen(&self, context: &Context) -> String {
-//!         format!("Beat {}", context.get_step() / 24)
+//!         format!("Beat {}", context.get_step() / TICKS_PER_BEAT)
 //!     }
 //! }
 //! ```
@@ -240,7 +240,8 @@ pub trait App<B: Backend>: Sized {
     /// paused: call [`Context::start`] to play.
     fn init(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
 
-    /// Called on each step, 24 a beat: what plays on it. See [`mseq_core::Conductor::update`].
+    /// Called on each step, [`TICKS_PER_BEAT`](mseq_core::TICKS_PER_BEAT) a beat: what plays on it.
+    /// See [`mseq_core::Conductor::update`].
     fn update(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
 
     /// Called on each message from an input, but the clock source's transport: see

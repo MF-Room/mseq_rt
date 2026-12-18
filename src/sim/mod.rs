@@ -23,7 +23,7 @@
 //! An app that plays C4 (MIDI note 48) on each beat, transposed by CC 1:
 //!
 //! ```
-//! use mseq_rt::mseq_core::{Context, Instruction, MidiMessage, MidiNote, Note};
+//! use mseq_rt::mseq_core::{Context, Instruction, MidiMessage, MidiNote, Note, TICKS_PER_BEAT};
 //! use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 //! use mseq_rt::sim::{Options, RamBackend, RamFlash, Sent, Sim};
 //! use mseq_rt::App;
@@ -43,10 +43,10 @@
 //!     }
 //!
 //!     fn update(&mut self, context: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> {
-//!         if !context.get_step().is_multiple_of(24) {
+//!         if !context.get_step().is_multiple_of(TICKS_PER_BEAT) {
 //!             return vec![];
 //!         }
-//!         vec![Instruction::PlayNote { midi_note: self.note, len: 12, channel_id: 1 }]
+//!         vec![Instruction::PlayNote { midi_note: self.note, len: TICKS_PER_BEAT / 2, channel_id: 1 }]
 //!     }
 //!
 //!     fn handle_input(
@@ -63,7 +63,7 @@
 //!     }
 //!
 //!     fn screen(&self, context: &Context) -> String {
-//!         format!("Beat {}", context.get_step() / 24)
+//!         format!("Beat {}", context.get_step() / TICKS_PER_BEAT)
 //!     }
 //! }
 //!
@@ -225,7 +225,8 @@ where
         self.record(self.context.get_step());
     }
 
-    /// `count` clocks: see [`tick`](Self::tick). A beat is 24.
+    /// `count` clocks: see [`tick`](Self::tick). A beat is
+    /// [`TICKS_PER_BEAT`](mseq_core::TICKS_PER_BEAT), 24.
     pub fn ticks(&mut self, count: u32) {
         for _ in 0..count {
             self.tick();

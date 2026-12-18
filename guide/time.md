@@ -2,16 +2,16 @@
 
 ## Steps
 
-mseq counts time in steps, one per MIDI clock: 24 a beat. `context.get_step()` gives the step that
-`update` prepares, from 0.
+mseq counts time in steps, one per MIDI clock: [`TICKS_PER_BEAT`], 24, a beat. `context.get_step()`
+gives the step that `update` prepares, from 0.
 
 | Length | Steps |
 |---|---|
-| a 4/4 bar | 96 |
-| a beat (a quarter note) | 24 |
-| an eighth note | 12 |
-| an eighth-note triplet | 8 |
-| a sixteenth note | 6 |
+| a 4/4 bar | `4 * TICKS_PER_BEAT`, 96 |
+| a beat (a quarter note) | `TICKS_PER_BEAT`, 24 |
+| an eighth note | `TICKS_PER_BEAT / 2`, 12 |
+| an eighth-note triplet | `TICKS_PER_BEAT / 3`, 8 |
+| a sixteenth note | `TICKS_PER_BEAT / 4`, 6 |
 
 A pattern on a grid of sixteenth notes plays its cell `n` on step `n * 6`. Give the numbers you use
 a name in your app, as the template's `TICKS_PER_STEP`.
@@ -61,14 +61,14 @@ returns, except `MidiMessage`: the notes you pass on still go out.
 A closed hi-hat, General MIDI note 42 on channel 10, on each sixteenth note, louder on the beat:
 
 ```rust
-use mseq_rt::mseq_core::{Context, Instruction, MidiNote};
+use mseq_rt::mseq_core::{Context, Instruction, MidiNote, TICKS_PER_BEAT};
 
 fn hats(context: &Context) -> Vec<Instruction> {
     let step = context.get_step();
-    if step % 6 != 0 {
+    if step % (TICKS_PER_BEAT / 4) != 0 {
         return vec![];
     }
-    let velocity = if step % 24 == 0 { 120 } else { 70 };
+    let velocity = if step % TICKS_PER_BEAT == 0 { 120 } else { 70 };
     let midi_note = MidiNote::from_midi_value(42, velocity);
     vec![Instruction::PlayNote { midi_note, len: 3, channel_id: 10 }]
 }
@@ -76,8 +76,9 @@ fn hats(context: &Context) -> Vec<Instruction> {
 
 Call it from `update`, and add what it returns to the step's instructions.
 
-**API:** [`Context`], [`Instruction`], [`MidiNote`], [`Note`].
+**API:** [`TICKS_PER_BEAT`], [`Context`], [`Instruction`], [`MidiNote`], [`Note`].
 
+[`TICKS_PER_BEAT`]: https://docs.rs/mseq_core/latest/mseq_core/constant.TICKS_PER_BEAT.html
 [`Context`]: https://docs.rs/mseq_core/latest/mseq_core/struct.Context.html
 [`Instruction`]: https://docs.rs/mseq_core/latest/mseq_core/enum.Instruction.html
 [`MidiNote`]: https://docs.rs/mseq_core/latest/mseq_core/struct.MidiNote.html

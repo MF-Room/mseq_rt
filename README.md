@@ -43,7 +43,7 @@ is [`guide/`](guide), and docs.rs shows it too, as the module `guide`.
 
 ```toml
 [dependencies]
-mseq_rt = "0.1"
+mseq_rt = "0.2"
 
 # The desktop's log.
 [target.'cfg(not(target_os = "none"))'.dependencies]
@@ -72,7 +72,7 @@ extern crate alloc;
 
 use alloc::{format, string::String, vec, vec::Vec};
 
-use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note};
+use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note, TICKS_PER_BEAT};
 use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 use mseq_rt::App;
 
@@ -89,15 +89,15 @@ impl<B: Backend> App<B> for Beat {
     }
 
     fn update(&mut self, context: &mut Context, _store: &mut ObjShelf<B>) -> Vec<Instruction> {
-        if !context.get_step().is_multiple_of(24) {
+        if !context.get_step().is_multiple_of(TICKS_PER_BEAT) {
             return vec![];
         }
         let midi_note = MidiNote::new(Note::C, 4, 100);
-        vec![Instruction::PlayNote { midi_note, len: 12, channel_id: 1 }]
+        vec![Instruction::PlayNote { midi_note, len: TICKS_PER_BEAT / 2, channel_id: 1 }]
     }
 
     fn screen(&self, context: &Context) -> String {
-        format!("Beat {}", context.get_step() / 24)
+        format!("Beat {}", context.get_step() / TICKS_PER_BEAT)
     }
 }
 ```

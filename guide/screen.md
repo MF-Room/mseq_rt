@@ -7,14 +7,14 @@ board draws ASCII only: other characters show as `?`. On your computer, the term
 same text.
 
 ```rust
-use mseq_rt::mseq_core::Context;
+use mseq_rt::mseq_core::{Context, TICKS_PER_BEAT};
 
 fn screen(context: &Context, pattern: &str) -> String {
     let bpm = match context.get_bpm() {
         Some(bpm) => format!("{bpm} BPM"),
         None => "--- BPM".into(),
     };
-    let beat = context.get_step() / 24;
+    let beat = context.get_step() / TICKS_PER_BEAT;
     // Right-aligned in the 21 columns: `{:>21}`.
     format!("{bpm}  Beat {beat}\n{pattern:>21}")
 }

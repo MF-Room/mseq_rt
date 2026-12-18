@@ -23,7 +23,7 @@ test turns the knob, then boots the app again on the same flash, as after a powe
 use core::fmt::Debug;
 
 use mseq_rt::App;
-use mseq_rt::mseq_core::{Context, Instruction, MidiMessage, MidiNote, Note};
+use mseq_rt::mseq_core::{Context, Instruction, MidiMessage, MidiNote, Note, TICKS_PER_BEAT};
 use mseq_rt::objshelf::{self, Handle, ObjShelf, backend::Backend};
 use mseq_rt::sim::{Options, RamBackend, RamFlash, Sent, Sim};
 
@@ -48,11 +48,11 @@ where
     }
 
     fn update(&mut self, context: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> {
-        if context.get_step() % 24 != 0 {
+        if context.get_step() % TICKS_PER_BEAT != 0 {
             return vec![];
         }
         let midi_note = MidiNote::new(Note::C, 4, self.velocity);
-        vec![Instruction::PlayNote { midi_note, len: 12, channel_id: 1 }]
+        vec![Instruction::PlayNote { midi_note, len: TICKS_PER_BEAT / 2, channel_id: 1 }]
     }
 
     fn handle_input(

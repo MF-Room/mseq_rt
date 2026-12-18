@@ -2,13 +2,13 @@
 //! screen shows, with no MIDI port and no board. A bar takes microseconds.
 
 use mseq_rt::Mode;
-use mseq_rt::mseq_core::{MidiMessage, MidiNote};
+use mseq_rt::mseq_core::{MidiMessage, MidiNote, TICKS_PER_BEAT};
 use mseq_rt::sim::{Options, RamBackend, RamFlash, Sent, Sim};
 
 use demo::Demo;
 
 /// Ticks in a bar: the demo's track loops on it.
-const BAR: u32 = 96;
+const BAR: u32 = 4 * TICKS_PER_BEAT;
 
 fn start(flash: &RamFlash, options: Options) -> Sim<Demo, RamBackend> {
     Sim::new(flash.config(), options).unwrap()
@@ -38,7 +38,7 @@ fn bar(semitones: u8) -> Vec<(u32, u8)> {
     [48, 52, 55, 59]
         .into_iter()
         .zip(0..)
-        .map(|(note, beat)| (beat * 24, note + semitones))
+        .map(|(note, beat)| (beat * TICKS_PER_BEAT, note + semitones))
         .collect()
 }
 
