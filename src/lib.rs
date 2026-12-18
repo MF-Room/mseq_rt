@@ -3,9 +3,10 @@
 //! Write a MIDI sequencer once, and run it on the desktop or on the
 //! [MSeq board](https://github.com/MF-Room/mseq_pcb).
 //!
-//! An app implements one trait, [`App`]: what it plays, on the steps of
-//! [mseq_core](https://crates.io/crates/mseq_core), and what its screen shows. Its data lives in an
-//! [objshelf](https://crates.io/crates/objshelf) store. Both platforms run it the same way.
+//! An app implements one trait, [`App`]: what it plays and what its screen shows. It is built on
+//! [mseq_core](https://crates.io/crates/mseq_core), the core of the
+//! [mseq](https://crates.io/crates/mseq) sequencer framework; mseq_rt re-exports it. Its data lives
+//! in an [objshelf](https://crates.io/crates/objshelf) store. Both platforms run it the same way.
 //!
 //! - **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template).
 //! - **To write it,** read the [guide].
