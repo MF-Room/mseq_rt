@@ -2,7 +2,7 @@
 
 ## Steps
 
-mseq counts time in steps, one per MIDI clock: [`TICKS_PER_BEAT`], 24, a beat. `context.get_step()`
+Time is counted in steps, one per MIDI clock: [`TICKS_PER_BEAT`], 24, a beat. `context.get_step()`
 gives the step that `update` prepares, from 0.
 
 | Length | Steps |
