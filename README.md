@@ -35,6 +35,10 @@ template**. It is an app ready to change, with the data it keeps in its store:
 The commands are mseq_rt's, in `project`, with the feature `project`: `cargo update` brings their
 fixes to every app made from the template. Its README lists what to install.
 
+Then **[the guide](https://mfroom.org/mseq/guide.html)** shows how to write the app, chapter by
+chapter: time and notes, tracks, inputs, the store, the screen, testing and the board. Its source
+is [`guide/`](guide), and docs.rs shows it too, as the module `guide`.
+
 ## Setting up an app by hand
 
 ```toml

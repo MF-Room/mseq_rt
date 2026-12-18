@@ -61,6 +61,11 @@ micromath = "2.2.0"
 # The version the HAL's RNG implements.
 rand_core = "0.9.3"
 
+# The guide's examples: an app's own stored types.
+[dev-dependencies]
+get-size2 = { version = "0.11.1", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
+
 [features]
 # `cargo run`, `cargo load` and `cargo dump` for an app made from mseq_app_template, on the
 # desktop: see `project`.

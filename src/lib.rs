@@ -34,6 +34,8 @@
 //! The [README](https://github.com/MF-Room/mseq_rt#readme) has a schematic of what an app gets the
 //! same on both platforms, and of how each provides it.
 //!
+//! **New to mseq_rt?** The [guide] shows how to write an app, chapter by chapter.
+//!
 //! **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template): its
 //! `cargo run` plays the app on the desktop, and its `cargo load` writes the app and its data to the
 //! board through the board's USB-C port, with no debug probe; `cargo dump` reads back into its
@@ -120,6 +122,7 @@ extern crate alloc;
 pub mod board;
 #[cfg(not(target_os = "none"))]
 pub mod desktop;
+pub mod guide;
 pub mod host;
 #[cfg(all(not(target_os = "none"), feature = "project"))]
 pub mod project;

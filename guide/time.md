@@ -1,0 +1,84 @@
+# Time and notes
+
+## Steps
+
+mseq counts time in steps, one per MIDI clock: 24 a beat. `context.get_step()` gives the step that
+`update` prepares, from 0.
+
+| Length | Steps |
+|---|---|
+| a 4/4 bar | 96 |
+| a beat (a quarter note) | 24 |
+| an eighth note | 12 |
+| an eighth-note triplet | 8 |
+| a sixteenth note | 6 |
+
+A pattern on a grid of sixteenth notes plays its cell `n` on step `n * 6`. Give the numbers you use
+a name in your app, as the template's `TICKS_PER_STEP`.
+
+## Start, stop and tempo
+
+The sequencer starts paused. These methods of the `Context` drive it:
+
+| Call | What happens |
+|---|---|
+| `context.start()` | the steps start again from 0, and a MIDI Start goes out |
+| `context.pause()` | the steps stop where they are, and a MIDI Stop goes out |
+| `context.resume()` | the steps go on from there, and a MIDI Continue goes out |
+| `context.quit()` | the app ends: on the board, until RESET |
+| `context.set_bpm(120)` | the tempo, in master mode: 120 by default |
+| `context.get_bpm()` | the tempo, or `None` in slave mode until it is measured |
+
+Call `start` in `init`, or later, on a button. In slave mode, the master's Start, Stop and Continue
+drive the sequencer instead: see [Inputs](inputs).
+
+## Playing notes
+
+`update` and `handle_input` return a list of [`Instruction`]s, sent in that order:
+
+| Instruction | What goes out |
+|---|---|
+| `PlayNote { midi_note, len, channel_id }` | a note on now, and its note off `len` steps later |
+| `StartNote` and `StopNote` | a note on, and a note off: for a note held as long as a key is |
+| `SendCC { channel_id, parameter, value }` | a control change |
+| `SendPitchBend { channel_id, value }` | a pitch bend |
+| `MidiMessage { midi_message }` | any message, as it is: to pass on what comes in |
+| `StopAllNotes` | a note off for each note playing |
+
+A [`MidiNote`] is a note, an octave and a velocity: `MidiNote::new(Note::C, 4, 100)`, or
+`MidiNote::from_midi_value(60, 100)` from its MIDI number. Mind the octaves: octave 0 starts at
+MIDI note 0, so middle C, MIDI note 60, is `Note::C` in octave 5. Sharps are `CS`, `DS`, `FS`, `GS`
+and `AS`.
+
+Channels go from 1 to 16, velocities from 1 to 127. **A velocity of 0 is a note off** in MIDI: a
+note played at 0 is never heard. If a knob scales the velocity, keep it at 1 or more.
+
+While the sequencer is paused, what `update` returns is dropped, and so is what `handle_input`
+returns, except `MidiMessage`: the notes you pass on still go out.
+
+## Example
+
+A closed hi-hat, General MIDI note 42 on channel 10, on each sixteenth note, louder on the beat:
+
+```rust
+use mseq_rt::mseq_core::{Context, Instruction, MidiNote};
+
+fn hats(context: &Context) -> Vec<Instruction> {
+    let step = context.get_step();
+    if step % 6 != 0 {
+        return vec![];
+    }
+    let velocity = if step % 24 == 0 { 120 } else { 70 };
+    let midi_note = MidiNote::from_midi_value(42, velocity);
+    vec![Instruction::PlayNote { midi_note, len: 3, channel_id: 10 }]
+}
+```
+
+Call it from `update`, and add what it returns to the step's instructions.
+
+**API:** [`Context`], [`Instruction`], [`MidiNote`], [`Note`].
+
+[`Context`]: https://docs.rs/mseq_core/latest/mseq_core/struct.Context.html
+[`Instruction`]: https://docs.rs/mseq_core/latest/mseq_core/enum.Instruction.html
+[`MidiNote`]: https://docs.rs/mseq_core/latest/mseq_core/struct.MidiNote.html
+[`Note`]: https://docs.rs/mseq_core/latest/mseq_core/enum.Note.html
