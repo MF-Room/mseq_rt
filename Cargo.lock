@@ -1298,7 +1298,6 @@ dependencies = [
  "mseq_drivers",
  "mseq_link",
  "objshelf",
- "panic-rtt-target",
  "rand_core 0.9.5",
  "rtic",
  "rtic-monotonics",
@@ -1455,17 +1454,6 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "panic-rtt-target"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a8116ffce1f89818647b84fba66d16cfdf3c0bee3c9320e606588d3e7415ce7"
-dependencies = [
- "critical-section",
- "portable-atomic",
- "rtt-target",
-]
 
 [[package]]
 name = "parking_lot"

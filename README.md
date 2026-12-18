@@ -213,7 +213,8 @@ versions.
 
 Both keep up to 32 KiB of the store's objects in RAM, and log the seed and the mode: building or
 running with a run's `MSEQ_SEED` replays its random choices, given the same input. The board's log
-needs an STLink: without one, debug the app on the desktop, which runs it the same way.
+needs an STLink: without one, debug the app on the desktop, which runs it the same way. A panic
+shows its file, line and message on the board's screen.
 
 The board plays as desktop mseq does, tick for tick, with these differences:
 

@@ -30,9 +30,8 @@ Log with the [log] crate's macros: `error!`, `warn!`, `info!`, `debug!`.
 
 - **On your computer,** the log goes to the terminal, at the level of `RUST_LOG`: `info` by
   default in the template.
-- **On the board,** it goes out through an STLink debug probe, at the level of `MSEQ_LOG_LEVEL`,
-  set when the firmware is built. Without an STLink there is no log, and a panic stops the board
-  with its message unseen.
+- **On the board,** it needs an STLink debug probe. A panic stops the board and shows its file,
+  line and message on the screen.
 
 So debug on your computer, or in a test (see [Testing](testing)): both run the app as the
 board does, step for step.

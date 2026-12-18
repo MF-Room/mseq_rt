@@ -29,8 +29,9 @@ The board runs the app as your computer does, step for step, with these differen
 - **The tempo** ticks in steps of 61 µs: 120 BPM plays as 120.12 BPM, without drift.
 - **`context.quit()`** writes the store, sends the last messages, and stops the board: press RESET
   to start the app again.
-- **The log and panics** need an STLink debug probe to be seen: see
-  [The screen and the log](screen).
+- **The log** needs an STLink debug probe.
+- **A panic** stops the board and shows its file, line and message on the screen: press RESET to
+  start the app again.
 
 ## Writing to it
 

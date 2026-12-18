@@ -5,7 +5,7 @@
 //!
 //! Built for the board's target only. The app's firmware names the app with [`run!`](crate::run),
 //! and the kernel brings the rest: the RTIC tasks below, the allocator, the logger (RTT) and the
-//! panic handler.
+//! panic handler, which logs a panic and shows it on the OLED.
 //!
 //! ## Hardware
 //!
@@ -87,14 +87,13 @@ mod hosting;
 mod midi;
 mod oled;
 mod options;
+mod panic;
 mod rtc_clock;
 mod rtt_logger;
 mod sequencer;
 mod shelf;
 mod splash;
 mod time;
-
-use panic_rtt_target as _;
 
 /// Runs the app `$app`, a type that implements [`App`](crate::App) for any backend, on the board:
 /// in place of `main`, in a `no_std`, `no_main` binary. See [the crate's docs](crate#an-app).
@@ -165,7 +164,7 @@ mod app {
     use crate::board::rtt_logger::{LOG_LEVEL, RttLogger};
     use crate::board::sequencer::{Sequencer, Step};
     use crate::board::splash::Splash;
-    use crate::board::{chip, exit, heap, oled, options, shelf, time};
+    use crate::board::{chip, exit, heap, oled, options, panic, shelf, time};
     use crate::host::Platform;
     use crate::{Mode, text_lines};
 
@@ -260,6 +259,8 @@ mod app {
         if let Some(panel) = panel.as_mut() {
             let caption = format!("{} {}", app.name, app.version);
             oled::play(panel, Splash::new(seed, &caption));
+            // From here, a panic shows on the screen.
+            panic::screen_ready(rcc.clocks);
         }
 
         // MIDI
