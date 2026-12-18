@@ -1,12 +1,12 @@
 # Writing an MSeq app
 
 An MSeq app is a MIDI sequencer written once, in Rust, that runs on your computer and on the MSeq
-board. This guide shows how to write one, from a note on each beat to patterns kept in the board's
-memory.
+board. This guide shows how to write one, chapter by chapter: the first plays a note on each beat,
+and the next ones add tracks, MIDI inputs, saved patterns, the screen and tests.
 
-Start your app from [MSeq App Template](https://github.com/MF-Room/mseq_app_template): its README
-sets up the project and lists the commands, and its example app uses everything below. Then read
-the chapters in order:
+Start your app from [MSeq App Template](https://github.com/MF-Room/mseq_app_template). Its README
+says what to install, how to make your own copy, and which commands run the app. Its example app
+uses everything this guide covers. Then read the chapters in order:
 
 | Chapter | What it covers |
 |---|---|
