@@ -96,9 +96,34 @@ mod splash;
 mod time;
 
 /// Runs the app `$app`, a type that implements [`App`](crate::App) for any backend, on the board:
-/// in place of `main`, in a `no_std`, `no_main` binary. See [the crate's docs](crate#an-app).
+/// in place of `main`, in a `no_std`, `no_main` binary.
 ///
 /// The app must be `Send` and `'static`, as on the desktop.
+///
+/// An app is one crate, for both targets: its library implements [`App`](crate::App), and its
+/// `main.rs` runs it on either. The library is built without std for the board: `#![no_std]`, with
+/// `extern crate alloc;` for `String`, `Vec` and `format!`.
+///
+/// ```ignore
+/// #![cfg_attr(target_os = "none", no_std, no_main)]
+///
+/// #[cfg(target_os = "none")]
+/// mseq_rt::run!(my_seq::MySeq);
+///
+/// #[cfg(not(target_os = "none"))]
+/// fn main() -> Result<(), mseq_rt::desktop::Error> {
+///     use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
+///     let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
+///     let config = Config::new("store");
+///     desktop::run::<my_seq::MySeq>(config, None, vec![input])
+/// }
+/// ```
+///
+/// For the board, the app's `.cargo/config.toml` links the firmware with flip-link and `-Tlink.x`
+/// (this crate provides `memory.x`), and a profile of its own builds it with LTO: cargo takes
+/// neither from a dependency. [mseq_app_template](https://github.com/MF-Room/mseq_app_template)
+/// has both, and writes the firmware to the board through its USB-C port. The repository's
+/// [`demo/`](https://github.com/MF-Room/mseq_rt/tree/main/demo) is such an app.
 #[macro_export]
 macro_rules! run {
     ($app:ty) => {

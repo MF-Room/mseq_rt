@@ -1,52 +1,16 @@
 //! # MSeq Runtime
 //!
 //! Write a MIDI sequencer once, and run it on the desktop or on the
-//! [MSeq board](https://github.com/MF-Room/mseq_pcb): an STM32F413 with two MIDI inputs, a MIDI
-//! output, an OLED screen and a NOR flash.
+//! [MSeq board](https://github.com/MF-Room/mseq_pcb).
 //!
-//! An app implements one trait, [`App`]: what plays, on the steps of
-//! [mseq_core](https://crates.io/crates/mseq_core), as a `Conductor` of
-//! [mseq](https://crates.io/crates/mseq) does on the desktop ("desktop mseq" below), plus what its
-//! screen shows, as text. Its store, an
-//! [objshelf](https://crates.io/crates/objshelf) store, belongs to the platform, which passes it to
-//! each call and writes its changes in the background when the app asks, with [`flush`]. The app
-//! also reads the mode, master or slave, with [`mode`], and a random seed with [`seed`].
+//! An app implements one trait, [`App`]: what it plays, on the steps of
+//! [mseq_core](https://crates.io/crates/mseq_core), and what its screen shows. Its data lives in an
+//! [objshelf](https://crates.io/crates/objshelf) store. Both platforms run it the same way.
 //!
-//! Both platforms run the app the same way: the same steps of mseq_core in the same order, the same
-//! store size, its changes written in the background, the same screen.
-//!
-//! - **On the desktop,** `desktop::run` runs the app on desktop mseq, with its store in a directory
-//!   and its screen printed in the terminal.
-//! - **On the MSeq board,** the kernel, `board`, runs it, with its store on the NOR flash and its
-//!   screen on the OLED.
-//!
-//! Both run it through [`host::Hosted`], the app with its store. The crate builds the platform of its
-//! target: the kernel for the board's, `thumbv7em-none-eabihf` (`target_os = "none"`), where the
-//! crate is `no_std` (with `alloc`), and the desktop runner for any other. It re-exports
-//! [`mseq_core`] and [`objshelf`], so that the app and the platforms use the same versions of the
-//! types they share.
-//!
-//! **In a test,** on the desktop target, `sim::Sim` runs the app as the board does, but with no MIDI
-//! port and no clock: step by step, inputs given at any step, what it sends recorded with its step,
-//! and its store on the board's flash, kept in RAM. A bar takes microseconds. `sim::HeapMeter`
-//! measures the heap the app takes, to compare with the board's [`HEAP_SIZE`].
-//!
-//! The [README](https://github.com/MF-Room/mseq_rt#readme) has a schematic of what an app gets the
-//! same on both platforms, and of how each provides it.
-//!
-//! **New to mseq_rt?** The [guide] shows how to write an app, chapter by chapter.
-//!
-//! **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template): its
-//! `cargo run` plays the app on the desktop, and its `cargo load` writes the app and its data to the
-//! board through the board's USB-C port, with no debug probe; `cargo dump` reads back into its
-//! files what the app made. The commands are this crate's, in `project`, with the feature
-//! `project`: `cargo update` brings their fixes to every app.
-//!
-//! The board's side of the crate is documented for its target, on docs.rs's
-//! [`thumbv7em-none-eabihf` page](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/):
-//! the kernel, [`board`](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/board/), and
-//! the macro that runs an app on it,
-//! [`run!`](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/macro.run.html).
+//! - **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template).
+//! - **To write it,** read the [guide].
+//! - **The board's side,** the kernel and its `run!` macro, is documented for the board's target,
+//!   [`thumbv7em-none-eabihf`](https://docs.rs/mseq_rt/latest/thumbv7em-none-eabihf/mseq_rt/).
 //!
 //! ## Example
 //!
@@ -82,36 +46,6 @@
 //!     }
 //! }
 //! ```
-//!
-//!
-//! ## An app
-//!
-//! An app is one crate, for both targets: its library implements [`App`], and its `main.rs` runs it
-//! on either. The library is built without std for the board: `#![no_std]`, with
-//! `extern crate alloc;` for `String`, `Vec` and `format!`.
-//!
-//! ```ignore
-//! #![cfg_attr(target_os = "none", no_std, no_main)]
-//!
-//! #[cfg(target_os = "none")]
-//! mseq_rt::run!(my_seq::MySeq);
-//!
-//! #[cfg(not(target_os = "none"))]
-//! fn main() -> Result<(), mseq_rt::desktop::Error> {
-//!     use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
-//!     let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
-//!     let config = Config::new("store");
-//!     desktop::run::<my_seq::MySeq>(config, None, vec![input])
-//! }
-//! ```
-//!
-//! `cargo run` runs it on the desktop. For the board, its `.cargo/config.toml` links the firmware
-//! with flip-link and `-Tlink.x` (this crate provides `memory.x`), and a profile of its own builds
-//! it with LTO: cargo takes neither from a dependency. mseq_app_template has both, and writes the
-//! firmware to the board with [mseq_link](https://crates.io/crates/mseq_link), through its USB-C
-//! port; with an STLink, probe-rs flashes it and shows its log. The repository's
-//! [`demo/`](https://github.com/MF-Room/mseq_rt/tree/main/demo) is such an app, with a value kept in
-//! the store.
 
 #![cfg_attr(target_os = "none", no_std)]
 #![warn(missing_docs)]
