@@ -1,5 +1,5 @@
-//! The desktop's store: `cargo run` writes the store's objects into it, then plays the app on
-//! desktop mseq, and `cargo dump --desktop` reads it back.
+//! The desktop's store: `cargo run` writes the store's objects into it, then plays the app, and
+//! `cargo dump --desktop` reads it back.
 
 use std::error::Error;
 use std::path::Path;
@@ -12,13 +12,13 @@ use crate::desktop::{self, Config, FsBackend, Ignore, MidiInParam};
 use crate::{App, CACHE_BYTES, STORE_BYTES};
 
 /// Writes `objects` into the desktop's store, the folder `store`, in place of all it holds, then
-/// plays the app `A` on desktop mseq, its screen in the terminal.
+/// plays the app `A`, its screen in the terminal.
 ///
 /// `ports` are `cargo run`'s arguments: `[<out port> <in port>]`, or in slave mode
 /// `-s [<out port> <clock port> <in port>]`, which follows the clock port's clock and transport. As
-/// on the board, the clock port is input 0 and the in port input 1. Without port numbers, mseq
+/// on the board, the clock port is input 0 and the in port input 1. Without port numbers, it
 /// lists the ports and asks. Their numbers are checked before the store is written, and whether
-/// they exist only after, by mseq.
+/// they exist only after.
 pub fn play_desktop<A>(store: &Path, objects: Objects, ports: &[&str]) -> Result<(), Box<dyn Error>>
 where
     A: App<FsBackend> + Send + 'static,

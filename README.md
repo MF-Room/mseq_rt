@@ -114,7 +114,7 @@ fn main() -> Result<(), mseq_rt::desktop::Error> {
     use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
     // The log, with the seed and the mode: env_logger, a dependency for the desktop only.
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    // None: mseq lists the MIDI ports and asks.
+    // None: `run` lists the MIDI ports and asks.
     let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
     desktop::run::<my_seq::Beat>(Config::new("store"), None, vec![input])
 }
@@ -164,15 +164,12 @@ its log. [`demo/`](demo) is such an app.
 
 ## The contract
 
-On the desktop, mseq_rt runs the app with [mseq](https://crates.io/crates/mseq) ("desktop mseq"
-below).
-
 ```rust
 pub trait App<B: Backend> {
     /// Builds the app, before `init`. It can read its store already.
     fn new(store: &mut ObjShelf<B>) -> Self;
 
-    // What plays: desktop mseq's `Conductor` methods, with the store.
+    // What plays: mseq_core's `Conductor` methods, with the store.
     fn init(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
     fn update(&mut self, context: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction>;
     fn handle_input(&mut self, input_id: usize, input: MidiMessage, context: &Context,
@@ -218,7 +215,7 @@ running with a run's `MSEQ_SEED` replays its random choices, given the same inpu
 needs an STLink: without one, debug the app on the desktop, which runs it the same way. A panic
 turns the notes off, and shows its file, line and message on the board's screen.
 
-The board plays as desktop mseq does, tick for tick, with these differences:
+The board plays as the desktop does, tick for tick, with these differences:
 
 * **Master tempo:** the board ticks on the RTC, in 61 µs steps: 120 BPM plays as 120.12 BPM,
   without drift.
@@ -283,7 +280,7 @@ make program  # write the demo through the USB-C port alone, with mseq_link
 make hil      # hardware-in-the-loop tests
 ```
 
-`make hil` plays the demo on the board against the demo on desktop mseq, through
+`make hil` plays the demo on the board against the demo on the desktop, through
 [`tester/`](tester), and checks that both play the same, tick for tick: in master mode, in slave
 mode, and with the store across reboots. It needs an STLink on the board, and a host MIDI output
 and input wired to the board's MIDI IN 1 and MIDI OUT (`MIDI_IN1` and `MIDI_OUT` name them; by

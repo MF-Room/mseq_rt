@@ -132,10 +132,9 @@ pub fn seed() -> u64 {
 
 /// An app: what plays, and what its screen shows.
 ///
-/// The methods that play are those of desktop mseq's `Conductor`, and are called the same way (see
-/// [`mseq_core::Conductor`]), with the app's store added. `B` is the store's backend: the NOR flash
-/// on the board, a directory on the desktop. Implement `App` for any `B`, so that the same app runs
-/// on both.
+/// The methods that play are those of [`mseq_core::Conductor`], called the same way, with the app's
+/// store added. `B` is the store's backend: the NOR flash on the board, a directory on the desktop.
+/// Implement `App` for any `B`, so that the same app runs on both.
 ///
 /// # The store
 ///
@@ -151,7 +150,7 @@ pub fn seed() -> u64 {
 /// output, and calls, each under the lock:
 ///
 /// 1. [`new`](Self::new), once.
-/// 2. [`init`](Self::init), once, then the other methods that play, as desktop mseq calls them.
+/// 2. [`init`](Self::init), once, then the other methods that play, as a `Conductor`'s are called.
 /// 3. [`screen`](Self::screen): on the desktop after each of the calls above, on the board every
 ///    50 ms, once its boot animation has played.
 ///
