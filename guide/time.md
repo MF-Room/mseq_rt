@@ -7,11 +7,11 @@ gives the step that `update` prepares, from 0.
 
 | Length | Steps |
 |---|---|
-| a 4/4 bar | `4 * TICKS_PER_BEAT`, 96 |
-| a beat (a quarter note) | `TICKS_PER_BEAT`, 24 |
-| an eighth note | `TICKS_PER_BEAT / 2`, 12 |
-| an eighth-note triplet | `TICKS_PER_BEAT / 3`, 8 |
-| a sixteenth note | `TICKS_PER_BEAT / 4`, 6 |
+| A 4/4 bar | `4 * TICKS_PER_BEAT`, 96 |
+| A beat (a quarter note) | `TICKS_PER_BEAT`, 24 |
+| An eighth note | `TICKS_PER_BEAT / 2`, 12 |
+| An eighth-note triplet | `TICKS_PER_BEAT / 3`, 8 |
+| A sixteenth note | `TICKS_PER_BEAT / 4`, 6 |
 
 A pattern on a grid of sixteenth notes plays its cell `n` on step `n * 6`. Give the numbers you use
 a name in your app, as the template's `TICKS_PER_STEP`.
@@ -22,12 +22,12 @@ The sequencer starts paused. These methods of the `Context` drive it:
 
 | Call | What happens |
 |---|---|
-| `context.start()` | the steps start again from 0, and a MIDI Start goes out |
-| `context.pause()` | the steps stop where they are, and a MIDI Stop goes out |
-| `context.resume()` | the steps go on from there, and a MIDI Continue goes out |
-| `context.quit()` | the app ends: on the board, until RESET |
-| `context.set_bpm(120)` | the tempo, in master mode: 120 by default |
-| `context.get_bpm()` | the tempo, or `None` in slave mode until it is measured |
+| `context.start()` | The steps start again from 0, and a MIDI Start goes out |
+| `context.pause()` | The steps stop where they are, and a MIDI Stop goes out |
+| `context.resume()` | The steps go on from there, and a MIDI Continue goes out |
+| `context.quit()` | The app ends: on the board, until RESET |
+| `context.set_bpm(120)` | The tempo, in master mode: 120 by default |
+| `context.get_bpm()` | The tempo, or `None` in slave mode until it is measured |
 
 Call `start` in `init`, or later, on a button. In slave mode, the master's Start, Stop and Continue
 drive the sequencer instead: see [Inputs](inputs).
@@ -38,12 +38,12 @@ drive the sequencer instead: see [Inputs](inputs).
 
 | Instruction | What goes out |
 |---|---|
-| `PlayNote { midi_note, len, channel_id }` | a note on now, and its note off `len` steps later |
-| `StartNote` and `StopNote` | a note on, and a note off: for a note held as long as a key is |
-| `SendCC { channel_id, parameter, value }` | a control change |
-| `SendPitchBend { channel_id, value }` | a pitch bend |
-| `MidiMessage { midi_message }` | any message, as it is: to pass on what comes in |
-| `StopAllNotes` | a note off for each note playing |
+| `PlayNote { midi_note, len, channel_id }` | A note on now, and its note off `len` steps later |
+| `StartNote` and `StopNote` | A note on, and a note off: for a note held as long as a key is |
+| `SendCC { channel_id, parameter, value }` | A control change |
+| `SendPitchBend { channel_id, value }` | A pitch bend |
+| `MidiMessage { midi_message }` | Any message, as it is: to pass on what comes in |
+| `StopAllNotes` | A note off for each note playing |
 
 A [`MidiNote`] is a note, an octave and a velocity: `MidiNote::new(Note::C, 4, 100)`, or
 `MidiNote::from_midi_value(60, 100)` from its MIDI number. Mind the octaves: octave 0 starts at

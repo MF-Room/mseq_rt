@@ -4,12 +4,12 @@
 
 | Call | What it does |
 |---|---|
-| `Sim::new(flash.config(), options)` | boots the app on a flash: `new`, `init`, and step 0 prepared |
-| `sim.ticks(n)` | plays `n` steps |
-| `sim.input(0, message)` | a message on MIDI IN 1 (`1` for MIDI IN 2) |
-| `sim.take_sent()` | what went out since the last call, each message with its step |
-| `sim.screen()` | the screen's lines, as the board shows them |
-| `sim.finish()` | ends the run, and writes the store |
+| `Sim::new(flash.config(), options)` | Boots the app on a flash: `new`, `init`, and step 0 prepared |
+| `sim.ticks(n)` | Plays `n` steps |
+| `sim.input(0, message)` | A message on MIDI IN 1 (`1` for MIDI IN 2) |
+| `sim.take_sent()` | What went out since the last call, each message with its step |
+| `sim.screen()` | The screen's lines, as the board shows them |
+| `sim.finish()` | Ends the run, and writes the store |
 
 A bar takes microseconds, so a test can play every pattern, and every knob at both ends of its
 range.

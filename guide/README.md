@@ -11,14 +11,14 @@ uses everything this guide covers. Then read the chapters in order:
 
 | Chapter | What it covers |
 |---|---|
-| [An app](app) | the trait you implement, and when each of its methods runs |
-| [Time and notes](time) | steps, tempo, start and stop, and playing notes |
-| [Tracks](tracks) | loops of notes, written in code or read from files |
-| [Inputs](inputs) | the MIDI the app receives: notes, knobs, and the clock in slave mode |
-| [The store](store) | what the app keeps: its patterns, its settings, what it records |
-| [The screen and the log](screen) | what the app shows, and how to debug it |
-| [Testing](testing) | running the app in a test, without the board or MIDI ports |
-| [The board](board) | its ports, its mode switch and its limits |
+| [An app](app) | The trait you implement, and when each of its methods runs |
+| [Time and notes](time) | Steps, tempo, start and stop, and playing notes |
+| [Tracks](tracks) | Loops of notes, written in code or read from files |
+| [Inputs](inputs) | The MIDI the app receives: notes, knobs, and the clock in slave mode |
+| [The store](store) | What the app keeps: its patterns, its settings, what it records |
+| [The screen and the log](screen) | What the app shows, and how to debug it |
+| [Testing](testing) | Running the app in a test, without the board or MIDI ports |
+| [The board](board) | Its ports, its mode switch and its limits |
 
 Each chapter ends with links to the API it uses, on docs.rs: [mseq_rt], [mseq_core] (the
 sequencer), [objshelf] (the store) and [mseq_tracks] (tracks from files).
