@@ -6,9 +6,9 @@
 [![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL_v2.1-blue.svg)](LICENSE)
 
 Runtime for MIDI sequencers written in Rust: write a sequencer once, and run it on your computer or
-on the [MSeq board](https://github.com/MF-Room/mseq_pcb). Your app implements one trait, `App`, on
-the [mseq_core](https://crates.io/crates/mseq_core) framework: what it plays and what its screen
-shows.
+on the [MSeq board](https://github.com/MF-Room/mseq_pcb). Your app is built on the
+[mseq_core](https://crates.io/crates/mseq_core) framework. It implements a single trait, `App`,
+which says what the app plays and what its screen shows.
 
 mseq_rt provides the rest, the same way on both platforms: the MIDI ports, the clock in master or
 slave mode, a store for the app's data, and the screen. On the board, it is the firmware's kernel,
