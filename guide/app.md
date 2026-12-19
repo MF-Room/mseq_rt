@@ -61,11 +61,13 @@ name.
 
 ## Two rules
 
-- **Keep each call short.** The clock waits while a method runs. Do the slow work once, in `new`,
-  such as reading the store or building tracks, and keep `update` and `screen` to a few lookups.
-- **No std on the board.** The app's library is `#![no_std]`: `String`, `Vec` and `format!` come
-  from `alloc`, and files, threads and `println!` don't exist. The template sets this up. To log,
-  use the `log` crate: see [The screen and the log](screen).
+- **Keep each call short.** While a method runs, the clock waits, so a slow method makes the next
+  notes late. Do the slow work once, in `new`, such as reading the store or building tracks. Then
+  `update` and `screen` only look up what `new` prepared.
+- **No standard library on the board.** The board has no operating system, so the app is written
+  with `#![no_std]`. `String`, `Vec` and `format!` still work, from the `alloc` crate, but files,
+  threads and `println!` don't. The template sets this up for you. To print messages while you
+  debug, use the `log` crate, as [The screen and the log](screen) shows.
 
 `B` is the store's backend: the NOR flash on the board, a folder on your computer. Write the app
 for any `B`, as above, and the same code runs on both.
