@@ -52,7 +52,7 @@ MIDI note 0, so middle C, MIDI note 60, is `Note::C` in octave 5. Sharps are `CS
 and `AS`.
 
 Channels go from 1 to 16, velocities from 1 to 127. **A velocity of 0 is a note off** in MIDI: a
-note played at 0 is never heard.
+note played at velocity 0 is never heard.
 
 While the sequencer is paused, what `update` returns is dropped, and so is what `handle_input`
 returns, except `MidiMessage`: the notes you pass on still go out.
