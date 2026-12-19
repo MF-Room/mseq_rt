@@ -50,8 +50,6 @@ name.
 
 `new`, `init` and `update` are required. The others do nothing by default.
 
-These methods are mseq_core's [`Conductor`] methods, with the store added, plus `screen`.
-
 ## Two rules
 
 - **Keep each call short.** The clock waits while a method runs. Do the slow work once, in `new`,
@@ -68,4 +66,3 @@ for any `B`, as above, and the same code runs on both.
 [`App`]: https://docs.rs/mseq_rt/latest/mseq_rt/trait.App.html
 [`Context`]: https://docs.rs/mseq_core/latest/mseq_core/struct.Context.html
 [`Instruction`]: https://docs.rs/mseq_core/latest/mseq_core/enum.Instruction.html
-[`Conductor`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Conductor.html
