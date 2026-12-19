@@ -14,8 +14,7 @@ Time is counted in steps. A step is one MIDI clock, and a beat has 24 steps, the
 | An eighth-note triplet | `TICKS_PER_BEAT / 3` (= 8) |
 | A sixteenth note | `TICKS_PER_BEAT / 4` (= 6) |
 
-For example, in a pattern of sixteenth notes, cell `n` plays on step `n * 6`, because a sixteenth
-note lasts 6 steps.
+For example, sixteenth notes start on steps 0, 6, 12, 18, and so on.
 
 ## Start, stop and tempo
 
