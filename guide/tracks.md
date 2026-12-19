@@ -34,9 +34,6 @@ fn play_bass(bass: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
 
 - **Transpose:** `bass.transpose(Some(Note::F))` moves the track from its root, `Note::C` above, to
   F. `transpose(None)` takes it back.
-- **Change tracks on the next bar:** if a button changes the track at once, the change falls in
-  the middle of a bar. To wait for the next bar, `handle_input` only keeps the track picked. Then
-  `update` changes to it when a bar starts, on the steps where `step % (4 * TICKS_PER_BEAT) == 0`.
 - **Your own track:** implement `Track` on your own type, with its own `play_step`, and call it from
   `update` as above.
 
