@@ -190,8 +190,9 @@ pub trait App<B: Backend>: Sized {
         vec![]
     }
 
-    /// Called when the platform changes the context between two steps, such as when the clock
-    /// source stops: see [`mseq_core::Conductor::context_changed`]. Does nothing by default.
+    /// Called in slave mode only: after `init`, then each time the clock source starts, stops or
+    /// continues, or its clock stops. See [`mseq_core::Conductor::context_changed`]. Does nothing
+    /// by default.
     fn context_changed(&mut self, _context: &Context, _store: &mut ObjShelf<B>) {}
 
     /// What the screen shows now, as text: one line of the screen per line of text, at most
