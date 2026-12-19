@@ -51,8 +51,8 @@ fn play_bass(bass: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
 
 You write these tracks as files, CSV files or MIDI files, in the template's `res/`. When you run
 `cargo run` or `cargo load`, `load/` reads them with mseq_tracks, on your computer, and writes them
-into the store, your computer's or the board's. The app then reads them from the store in `new`
-(see [The store](store)). The template does this with the acid lines of `res/acid/`.
+into the store, your computer's or the board's. When the app starts, its method `new` reads them
+from the store (see [The store](store)). The template does this with the acid lines of `res/acid/`.
 
 Your own `DeteTrack`s go into the store the same way. In `load/`, build them with
 `DeteTrack::new`, in code or from your own files, and add each with
