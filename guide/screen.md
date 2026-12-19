@@ -20,9 +20,9 @@ fn screen(context: &Context, pattern: &str) -> String {
 }
 ```
 
-The board checks the screen every 50 ms and redraws it when the text changes. The clock waits
-while `screen` runs: format a few values, and read nothing from the store. `mseq_rt::text_lines`
-gives the lines as the screen shows them, for a test.
+The board redraws the screen when the text changes. The clock waits while `screen` runs: format a
+few values, and read nothing from the store. `mseq_rt::text_lines` gives the lines as the screen
+shows them, for a test.
 
 ## The log
 

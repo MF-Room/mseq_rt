@@ -5,16 +5,13 @@
 [![CI](https://github.com/MF-Room/mseq_rt/actions/workflows/ci.yml/badge.svg)](https://github.com/MF-Room/mseq_rt/actions/workflows/ci.yml)
 [![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL_v2.1-blue.svg)](LICENSE)
 
-Write a MIDI sequencer once, and run it on the desktop or on the MSeq board: the MIDI sequencer PCB
-of [mseq_pcb](https://github.com/MF-Room/mseq_pcb), an STM32F413 with two MIDI inputs, a MIDI
-output, an OLED screen and a NOR flash.
+Runtime for MIDI sequencers written in Rust: write a sequencer once, and run it on your computer or
+on the [MSeq board](https://github.com/MF-Room/mseq_pcb). Your app is built on the
+[mseq_core](https://crates.io/crates/mseq_core) framework. It implements a single trait, `App`,
+which says what the app plays and what its screen shows.
 
-An app implements one trait, `App`: what it plays and what its screen shows. It is built on the
-[mseq_core](https://crates.io/crates/mseq_core) framework. Its
-[objshelf](https://crates.io/crates/objshelf) store belongs to the platform, which passes it to each
-call and writes its changes in the background when the app calls `flush`. Both platforms run the app
-the same way: the same steps in the same order, in master or slave mode, the same store, the same
-screen.
+mseq_rt provides the rest, the same way on both platforms: the MIDI ports, the clock in master or
+slave mode, a store for the app's data, and the screen.
 
 <p align="center">
   <img src="docs/architecture.svg"
@@ -37,130 +34,6 @@ fixes to every app made from the template. Its README lists what to install.
 Then **[the guide](https://mfroom.org/mseq/guide.html)** shows how to write the app, chapter by
 chapter: time and notes, tracks, inputs, the store, the screen, testing and the board. Its source
 is [`guide/`](guide), and docs.rs shows it too, as the module `guide`.
-
-## Setting up an app by hand
-
-```toml
-[dependencies]
-mseq_rt = "0.2"
-
-# The desktop's log.
-[target.'cfg(not(target_os = "none"))'.dependencies]
-env_logger = "0.11"
-```
-
-The crate builds the platform of its target: the desktop runner for any target with an operating
-system, and the board's kernel for `thumbv7em-none-eabihf`, where it is `no_std`. An app is one
-crate for both:
-
-```text
-my_seq/
-  Cargo.toml           mseq_rt, and the board's profile
-  .cargo/config.toml   the board's linker, runner and `cargo board` alias
-  src/lib.rs           the app: implements `App`
-  src/main.rs          runs it, on either target
-```
-
-`src/lib.rs`, a note on every beat and the beat on the screen. It builds without std, for the
-board:
-
-```rust
-#![no_std]
-
-extern crate alloc;
-
-use alloc::{format, string::String, vec, vec::Vec};
-
-use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note, TICKS_PER_BEAT};
-use mseq_rt::objshelf::{ObjShelf, backend::Backend};
-use mseq_rt::App;
-
-pub struct Beat;
-
-impl<B: Backend> App<B> for Beat {
-    fn new(_store: &mut ObjShelf<B>) -> Self {
-        Beat
-    }
-
-    fn init(&mut self, context: &mut Context, _store: &mut ObjShelf<B>) -> Vec<Instruction> {
-        context.start();
-        vec![]
-    }
-
-    fn update(&mut self, context: &mut Context, _store: &mut ObjShelf<B>) -> Vec<Instruction> {
-        if !context.get_step().is_multiple_of(TICKS_PER_BEAT) {
-            return vec![];
-        }
-        let midi_note = MidiNote::new(Note::C, 4, 100);
-        vec![Instruction::PlayNote { midi_note, len: TICKS_PER_BEAT / 2, channel_id: 1 }]
-    }
-
-    fn screen(&self, context: &Context) -> String {
-        format!("Beat {}", context.get_step() / TICKS_PER_BEAT)
-    }
-}
-```
-
-`src/main.rs`:
-
-```rust
-#![cfg_attr(target_os = "none", no_std, no_main)]
-
-#[cfg(target_os = "none")]
-mseq_rt::run!(my_seq::Beat);
-
-#[cfg(not(target_os = "none"))]
-fn main() -> Result<(), mseq_rt::desktop::Error> {
-    use mseq_rt::desktop::{self, Config, Ignore, MidiInParam};
-    // The log, with the seed and the mode: env_logger, a dependency for the desktop only.
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    // None: `run` lists the MIDI ports and asks.
-    let input = MidiInParam { ignore: Ignore::Time, port: None, slave: false };
-    desktop::run::<my_seq::Beat>(Config::new("store"), None, vec![input])
-}
-```
-
-The board also needs what cargo never takes from a dependency: its linker settings and runner in
-`.cargo/config.toml`, and a profile with LTO in `Cargo.toml`.
-
-```toml
-# .cargo/config.toml: the board's target only
-[target.thumbv7em-none-eabihf]
-rustflags = ["-C", "linker=flip-link", "-C", "link-arg=-Tlink.x"]
-runner = "probe-rs run --chip STM32F413CHUx"
-
-[alias]
-board = "run --target thumbv7em-none-eabihf --profile board"
-```
-
-```toml
-# Cargo.toml
-[profile.board]
-inherits = "release"
-codegen-units = 1
-incremental = false
-lto = true
-opt-level = 2
-```
-
-`cargo run` runs the app on the desktop. For the board, this builds the firmware, an ELF in
-`target/thumbv7em-none-eabihf/board/`:
-
-```bash
-cargo build --profile board --target thumbv7em-none-eabihf
-```
-
-Write it through the board's USB-C port with [mseq_link](https://github.com/MF-Room/mseq_link), as the
-template's `cargo load` does; or, with an STLink on the board, `cargo board` flashes it and shows
-its log. [`demo/`](demo) is such an app.
-
-**What to install:**
-
-- the board's target, `rustup target add thumbv7em-none-eabihf`, and its linker, flip-link:
-  `cargo install flip-link`;
-- on Linux, for MIDI: the ALSA development files and pkg-config (`libasound2-dev` and
-  `pkg-config` on Debian);
-- with an STLink only: [probe-rs](https://probe.rs).
 
 ## The contract
 

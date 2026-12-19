@@ -5,8 +5,8 @@ input it came from:
 
 | `input_id` | On the board | On your computer, with the template |
 |---|---|---|
-| 0 | MIDI IN 1 | the port of `cargo run -- <out> <in>` |
-| 1 | MIDI IN 2 | in slave mode, `cargo run -- -s <out> <clock> <in>`: the in port, the clock port being 0 |
+| 0 | MIDI IN 1 | The port of `cargo run -- <out> <in>` |
+| 1 | MIDI IN 2 | In slave mode, `cargo run -- -s <out> <clock> <in>`: the in port, the clock port being 0 |
 
 The messages are [`MidiMessage`]s: `NoteOn`, `NoteOff`, `CC` (a knob or a button), `PC` and
 `PitchBend`, each with its channel.

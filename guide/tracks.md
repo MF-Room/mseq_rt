@@ -38,10 +38,10 @@ writes them into the board's store. A `DeteTrack` can be stored as it is (see
 
 | Module | Builds a track from |
 |---|---|
-| `acid` | a TB-303 style line: a note, a velocity and a tie or rest for each sixteenth note |
-| `arp` | an arpeggio: notes and a time division |
-| `div` | clock divisions: a note on every n steps |
-| `midi` | a MIDI file |
+| `acid` | A TB-303 style line: a note, a velocity and a tie or rest for each sixteenth note |
+| `arp` | An arpeggio: notes and a time division |
+| `div` | Clock divisions: a note on every n steps |
+| `midi` | A MIDI file |
 
 The template's `load/mod.rs` reads the acid lines of `res/acid/` this way.
 

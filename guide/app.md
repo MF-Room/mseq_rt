@@ -1,19 +1,20 @@
 # An app
 
-An app is a type that implements the trait [`App`]. The platform, the board or your computer,
-builds it once, then calls its methods: you write no main loop. Here is a whole app, which plays a
-note on each beat:
+An app is a type that implements the trait [`App`]. The mseq_rt engine runs it, on the board or on
+your computer. It creates the app at startup, then calls its methods each time something happens,
+such as a clock step or an incoming MIDI message. Here is a whole app, which plays a note on each
+beat:
 
 ```rust
 use mseq_rt::App;
 use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note, TICKS_PER_BEAT};
 use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 
-pub struct Beat;
+pub struct MyApp;
 
-impl<B: Backend> App<B> for Beat {
+impl<B: Backend> App<B> for MyApp {
     fn new(_store: &mut ObjShelf<B>) -> Self {
-        Beat
+        MyApp
     }
 
     fn init(&mut self, context: &mut Context, _store: &mut ObjShelf<B>) -> Vec<Instruction> {
@@ -33,31 +34,40 @@ impl<B: Backend> App<B> for Beat {
 }
 ```
 
-In the template, the app is `MyApp`, in `app/lib.rs`: replace its code with yours, and keep its
+The template's app has the same name, in `app/lib.rs`: replace its code with yours, and keep the
 name.
+
+## In the code
+
+- **[`Context`]** holds the sequencer's state, such as the current step and the tempo, and starts
+  and stops it. See [Time and notes](time).
+- **[`Instruction`]** is something the app sends out, such as a note or a control change. See
+  [Time and notes](time).
+- **The store**, `ObjShelf<B>`, keeps the app's data, such as its patterns and settings, when the
+  power is off. See [The store](store).
 
 ## The methods
 
 | Method | Called | What it does |
 |---|---|---|
-| `new` | once, at startup | builds the app: it can read the store already |
-| `init` | once, right after | sets the tempo, and starts the sequencer |
-| `update` | on each step, `TICKS_PER_BEAT` (24) a beat | returns what plays on this step |
-| `handle_input` | on each MIDI message received | reacts to notes and knobs |
-| `context_changed` | when the tempo or the transport change between two steps, as when the master's clock stops | updates what depends on them |
-| `screen` | often: on the board every 50 ms | returns the text on the screen |
+| `new` | Once, at startup | Builds the app: it can read the store already |
+| `init` | Once, right after | Sets the tempo, and starts the sequencer |
+| `update` | On each step, `TICKS_PER_BEAT` (24) a beat | Returns what plays on this step |
+| `handle_input` | On each MIDI message received | Reacts to notes and knobs |
+| `context_changed` | Only in slave mode, after `init` and each time the master starts, stops or continues, or its clock stops | Updates what depends on the tempo, or on whether the sequencer plays |
+| `screen` | Often | Writes the text on the screen |
 
 `new`, `init` and `update` are required. The others do nothing by default.
 
-These methods are mseq_core's [`Conductor`] methods, with the store added, plus `screen`.
-
 ## Two rules
 
-- **Keep each call short.** The clock waits while a method runs. Do the slow work once, in `new`,
-  such as reading the store or building tracks, and keep `update` and `screen` to a few lookups.
-- **No std on the board.** The app's library is `#![no_std]`: `String`, `Vec` and `format!` come
-  from `alloc`, and files, threads and `println!` don't exist. The template sets this up. To log,
-  use the `log` crate: see [The screen and the log](screen).
+- **Keep each call short.** While a method runs, the clock waits, so a slow method makes the next
+  notes late. Do the slow work once, in `new`, such as reading the store or building tracks. Then
+  `update` and `screen` only look up what `new` prepared.
+- **No standard library on the board.** The board has no operating system, so the app is written
+  with `#![no_std]`. `String`, `Vec` and `format!` still work, from the `alloc` crate, but files,
+  threads and `println!` don't. The template sets this up for you. To print messages while you
+  debug, use the `log` crate, as [The screen and the log](screen) shows.
 
 `B` is the store's backend: the NOR flash on the board, a folder on your computer. Write the app
 for any `B`, as above, and the same code runs on both.
@@ -67,4 +77,3 @@ for any `B`, as above, and the same code runs on both.
 [`App`]: https://docs.rs/mseq_rt/latest/mseq_rt/trait.App.html
 [`Context`]: https://docs.rs/mseq_core/latest/mseq_core/struct.Context.html
 [`Instruction`]: https://docs.rs/mseq_core/latest/mseq_core/enum.Instruction.html
-[`Conductor`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Conductor.html

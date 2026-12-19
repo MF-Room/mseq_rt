@@ -2,12 +2,12 @@
 
 | Part | What it does for the app |
 |---|---|
-| MIDI IN 1 | input 0; in slave mode, the clock to follow |
-| MIDI IN 2 | input 1 |
-| MIDI OUT | everything the app plays |
-| MIDI THRU | a copy of MIDI IN 1, made in hardware |
-| Screen | an OLED of 6 lines of 21 characters, ASCII only |
-| Switch SW3 | master (MST) or slave (SLV), read at boot |
+| MIDI IN 1 | Input 0; in slave mode, the clock to follow |
+| MIDI IN 2 | Input 1 |
+| MIDI OUT | Everything the app plays |
+| MIDI THRU | A copy of MIDI IN 1, made in hardware |
+| Screen | An OLED of 6 lines of 21 characters, ASCII only |
+| Switch SW3 | Master (MST) or slave (SLV), read at boot |
 | USB-C | `cargo load` writes the app and the store through it |
 | BOOT and RESET | RESET restarts the app; both start the bootloader, for `cargo load` |
 

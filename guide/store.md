@@ -25,13 +25,13 @@ objshelf's functions take the store that each method of the app gets:
 
 | Function | What it does |
 |---|---|
-| `objshelf::list(store)` | the names of all the objects |
-| `objshelf::get::<T, B>(store, name)` | a handle on the object `name`, of type `T` |
-| `objshelf::with(store, &handle, \|value\| …)` | reads the object |
-| `objshelf::with_mut(store, &handle, \|value\| …)` | changes it |
-| `objshelf::insert(store, name, value)` | adds an object |
-| `objshelf::get_or_insert_with(store, name, \|\| …)` | a handle, adding the object first if it doesn't exist |
-| `mseq_rt::flush()` | writes the changes to the flash, in the background |
+| `objshelf::list(store)` | The names of all the objects |
+| `objshelf::get::<T, B>(store, name)` | A handle on the object `name`, of type `T` |
+| `objshelf::with(store, &handle, \|value\| …)` | Reads the object |
+| `objshelf::with_mut(store, &handle, \|value\| …)` | Changes it |
+| `objshelf::insert(store, name, value)` | Adds an object |
+| `objshelf::get_or_insert_with(store, name, \|\| …)` | A handle, adding the object first if it doesn't exist |
+| `mseq_rt::flush()` | Writes the changes to the flash, in the background |
 
 Each returns a `Result`, an error for a missing object or one of another type, and within it an
 `Option`: **`Ok(None)` means busy**, while a flush writes the store. Try again at a later step.
