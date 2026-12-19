@@ -22,8 +22,10 @@ let notes = vec![
 ];
 let mut bass = DeteTrack::new(4 * beat, notes, Note::C, 2, "bass");
 
-// In `update`: the notes of the step. The track loops, so any step works.
-let instructions = bass.play_step(5 * beat);
+// In `update`, call `bass.play_step(context.get_step())`. The track loops, so the first step of
+// the next bar plays the first C again.
+let next_bar = 4 * beat;
+let instructions = bass.play_step(next_bar);
 assert_eq!(instructions.len(), 1);
 ```
 
