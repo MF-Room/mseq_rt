@@ -8,25 +8,26 @@ The most common track is a deterministic one, a fixed loop of notes, and mseq_co
 [`DeteTrack`]. You give it its length, its notes and its MIDI channel, and it plays them in a loop.
 
 ```rust
-use mseq_rt::mseq_core::{DeteTrack, MidiNote, Note, TICKS_PER_BEAT, Track};
+use mseq_rt::mseq_core::{Context, DeteTrack, Instruction, MidiNote, Note, TICKS_PER_BEAT, Track};
 
 // A bar of bass on channel 2: C on each beat, and a D-sharp on the last sixteenth note.
-// Each note is (note, the step it starts on, its length in steps).
-let beat = TICKS_PER_BEAT;
-let notes = vec![
-    (MidiNote::new(Note::C, 2, 100), 0, beat / 2),
-    (MidiNote::new(Note::C, 2, 100), beat, beat / 2),
-    (MidiNote::new(Note::C, 2, 100), 2 * beat, beat / 2),
-    (MidiNote::new(Note::C, 2, 100), 3 * beat, beat / 2),
-    (MidiNote::new(Note::DS, 2, 110), 4 * beat - beat / 4, beat / 4),
-];
-let mut bass = DeteTrack::new(4 * beat, notes, Note::C, 2, "bass");
+fn bass() -> DeteTrack {
+    let beat = TICKS_PER_BEAT;
+    // Each note is (note, the step it starts on, its length in steps).
+    let notes = vec![
+        (MidiNote::new(Note::C, 2, 100), 0, beat / 2),
+        (MidiNote::new(Note::C, 2, 100), beat, beat / 2),
+        (MidiNote::new(Note::C, 2, 100), 2 * beat, beat / 2),
+        (MidiNote::new(Note::C, 2, 100), 3 * beat, beat / 2),
+        (MidiNote::new(Note::DS, 2, 110), 4 * beat - beat / 4, beat / 4),
+    ];
+    DeteTrack::new(4 * beat, notes, Note::C, 2, "bass")
+}
 
-// In `update`, call `bass.play_step(context.get_step())`.
-// The track loops, so the first step of the next bar plays the first C again.
-let next_bar = 4 * beat;
-let instructions = bass.play_step(next_bar);
-assert_eq!(instructions.len(), 1);
+// Called from `update`. The track loops, so the bar plays again and again.
+fn play_bass(bass: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
+    bass.play_step(context.get_step())
+}
 ```
 
 - **Transpose:** `bass.transpose(Some(Note::F))` moves the track from its root, `Note::C` above, to
