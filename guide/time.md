@@ -40,10 +40,10 @@ next clock. The other instructions go out as soon as the method returns.
 | Instruction | What goes out | When |
 |---|---|---|
 | `PlayNote { midi_note, len, channel_id }` | A note on, and its note off `len` steps later | With the next clock |
-| `StartNote` and `StopNote` | A note on, and its note off. For a note whose length isn't known in advance, such as one held while a key is pressed | With the next clock |
+| `StartNote` and `StopNote` | A note on, and its note off. For a note on the grid whose length isn't known in advance, such as a chord held until the next change | With the next clock |
 | `SendCC { channel_id, parameter, value }` | A control change | As soon as the method returns |
 | `SendPitchBend { channel_id, value }` | A pitch bend | As soon as the method returns |
-| `MidiMessage { midi_message }` | Any message, as it is: to pass on what comes in | As soon as the method returns |
+| `MidiMessage { midi_message }` | Any message, as it is. For example, a keyboard's notes passed on as they come in, off the grid | As soon as the method returns |
 | `StopAllNotes` | A note off for each note playing | As soon as the method returns |
 
 A [`MidiNote`] is a note, an octave and a velocity: `MidiNote::new(Note::C, 4, 100)`, or
