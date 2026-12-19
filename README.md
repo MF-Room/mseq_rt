@@ -11,8 +11,7 @@ on the [MSeq board](https://github.com/MF-Room/mseq_pcb). Your app is built on t
 which says what the app plays and what its screen shows.
 
 mseq_rt provides the rest, the same way on both platforms: the MIDI ports, the clock in master or
-slave mode, a store for the app's data, and the screen. On the board, it is the firmware's kernel,
-built with `#![no_std]`.
+slave mode, a store for the app's data, and the screen.
 
 <p align="center">
   <img src="docs/architecture.svg"

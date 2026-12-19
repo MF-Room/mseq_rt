@@ -6,8 +6,7 @@
 //! [`App`], which says what the app plays and what its screen shows.
 //!
 //! mseq_rt provides the rest, the same way on both platforms: the MIDI ports, the clock in master
-//! or slave mode, a store for the app's data, and the screen. On the board, it is the firmware's
-//! kernel, built with `#![no_std]`.
+//! or slave mode, a store for the app's data, and the screen.
 //!
 //! - **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template).
 //! - **To write it,** read the [guide].
