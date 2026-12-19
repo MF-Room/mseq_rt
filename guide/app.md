@@ -41,8 +41,8 @@ name.
 
 - **[`Context`]** holds the sequencer's state, such as the current step and the tempo, and starts
   and stops it. See [Time and notes](time).
-- **[`Instruction`]** is something the app sends out, such as a note or a control change. `update`
-  returns a list of them. See [Time and notes](time).
+- **[`Instruction`]** is something the app sends out, such as a note or a control change. See
+  [Time and notes](time).
 - **The store**, `ObjShelf<B>`, keeps the app's data, such as its patterns and settings, when the
   power is off. See [The store](store).
 
