@@ -1,7 +1,11 @@
 # Tracks
 
-A track is a loop of notes. mseq_core's [`DeteTrack`] plays one: you give it its length, its notes
-and its MIDI channel, and on each step it returns the instructions of that step.
+A track is anything that implements mseq_core's [`Track`] trait. On each step, its `play_step`
+returns the instructions of that step. So a track can play anything, such as a random walk or a
+Euclidean rhythm.
+
+The most common track is a fixed loop of notes, and mseq_core has one ready, [`DeteTrack`]. You give
+it its length, its notes and its MIDI channel, and it plays them in a loop.
 
 ```rust
 use mseq_rt::mseq_core::{DeteTrack, MidiNote, Note, TICKS_PER_BEAT, Track};
@@ -27,16 +31,16 @@ assert_eq!(instructions.len(), 1);
   F. `transpose(None)` takes it back.
 - **Switch on the bar:** to change tracks on the next bar rather than at once, keep the choice and
   apply it in `update` when `step % (4 * TICKS_PER_BEAT) == 0`.
-- **Your own track:** implement the [`Track`] trait, whose `play_step` returns the instructions of a
-  step, for anything that isn't a fixed loop: a random walk, a Euclidean rhythm.
+- **Your own track:** implement `Track` on your own type, with its own `play_step`, and call it from
+  `update` as above.
 
 ## Tracks from files
 
-[mseq_tracks] builds tracks from files, on your computer: in the template, in `load/`, which then
+[mseq_tracks] builds `DeteTrack`s from files, on your computer: in the template, in `load/`, which then
 writes them into the board's store. A `DeteTrack` can be stored as it is (see
 [The store](store)), and the app reads it in `new`.
 
-| Module | Builds a track from |
+| Module | Builds a `DeteTrack` from |
 |---|---|
 | `acid` | A TB-303 style line: a note, a velocity and a tie or rest for each sixteenth note |
 | `arp` | An arpeggio: notes and a time division |

@@ -13,7 +13,7 @@ chapters in order:
 |---|---|
 | [An app](app) | The trait you implement, and when each of its methods runs |
 | [Time and notes](time) | Steps, tempo, start and stop, and playing notes |
-| [Tracks](tracks) | Loops of notes, written in code or read from files |
+| [Tracks](tracks) | Loops of notes written in code or read from files, and tracks of your own |
 | [Inputs](inputs) | The MIDI the app receives: notes, knobs, and the clock in slave mode |
 | [The store](store) | What the app keeps: its patterns, its settings, what it records |
 | [The screen and the log](screen) | What the app shows, and how to debug it |
