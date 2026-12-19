@@ -41,6 +41,7 @@ writes them into the board's store. A `DeteTrack` can be stored as it is (see
 | `acid` | A TB-303 style line: a note, a velocity and a tie or rest for each sixteenth note |
 | `arp` | An arpeggio: notes and a time division |
 | `div` | Clock divisions: a note on every n steps |
+| `drum` | A drum grid: a velocity for each drum on each step, which gives one track per drum |
 | `midi` | A MIDI file |
 
 The template's `load/mod.rs` reads the acid lines of `res/acid/` this way.
