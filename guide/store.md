@@ -13,8 +13,7 @@ type it was written with.
 
 In the template, the store is filled from your computer: `load/` reads the files of `res/` into
 objects, and `cargo run` or `cargo load` writes them into the store. Each of them empties the store
-first, so the store only ever holds objects of the app that reads them. When the app starts, its
-method `new` reads them.
+first, so the store only ever holds objects of the app that reads them.
 
 What the app writes while it runs, such as a recorded pattern, goes at the next load. `cargo dump`
 copies it into `res/` first, as a file like the others: see the template's README.
