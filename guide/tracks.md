@@ -8,7 +8,9 @@ The most common track is a deterministic one, a fixed loop of notes, and mseq_co
 [`DeteTrack`]. You give it its length, its notes and its MIDI channel, and it plays them in a loop.
 
 ```rust
-use mseq_rt::mseq_core::{Context, DeteTrack, Instruction, MidiNote, Note, TICKS_PER_BEAT, Track};
+use mseq_rt::mseq_core::{
+    Context, DeteTrack, Instruction, MidiNote, Note, TICKS_PER_BEAT, Track,
+};
 
 // A bar of bass on channel 2: C on each beat, and a D-sharp on the last sixteenth note.
 fn bass() -> DeteTrack {
