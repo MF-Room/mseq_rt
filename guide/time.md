@@ -34,17 +34,17 @@ drive the sequencer instead: see [Inputs](inputs).
 
 ## Playing notes
 
-`init`, `update` and `handle_input` each return a list of [`Instruction`]s. They go out in the order
-of the list.
+`init`, `update` and `handle_input` each return a list of [`Instruction`]s. Notes go out with the
+next clock, and the other instructions at once.
 
-| Instruction | What goes out |
-|---|---|
-| `PlayNote { midi_note, len, channel_id }` | A note on now, and its note off `len` steps later |
-| `StartNote` and `StopNote` | A note on, and a note off: for a note held as long as a key is |
-| `SendCC { channel_id, parameter, value }` | A control change |
-| `SendPitchBend { channel_id, value }` | A pitch bend |
-| `MidiMessage { midi_message }` | Any message, as it is: to pass on what comes in |
-| `StopAllNotes` | A note off for each note playing |
+| Instruction | What goes out | When |
+|---|---|---|
+| `PlayNote { midi_note, len, channel_id }` | A note on, and its note off `len` steps later | At the next clock |
+| `StartNote` and `StopNote` | A note on, and a note off: for a note held as long as a key is | At the next clock |
+| `SendCC { channel_id, parameter, value }` | A control change | At once |
+| `SendPitchBend { channel_id, value }` | A pitch bend | At once |
+| `MidiMessage { midi_message }` | Any message, as it is: to pass on what comes in | At once |
+| `StopAllNotes` | A note off for each note playing | At once |
 
 A [`MidiNote`] is a note, an octave and a velocity: `MidiNote::new(Note::C, 4, 100)`, or
 `MidiNote::from_midi_value(60, 100)` from its MIDI number. Mind the octaves: octave 0 starts at
