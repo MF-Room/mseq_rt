@@ -4,9 +4,8 @@ A track is anything that implements mseq_core's [`Track`] trait. On each step, i
 returns the instructions of that step. So a track can play anything, such as a random walk or a
 Euclidean rhythm.
 
-The most common track is a fixed loop of notes, and mseq_core has one ready, [`DeteTrack`], short for
-deterministic track. You give it its length, its notes and its MIDI channel, and it plays them in a
-loop.
+The most common track is a deterministic one, a fixed loop of notes, and mseq_core has one ready,
+[`DeteTrack`]. You give it its length, its notes and its MIDI channel, and it plays them in a loop.
 
 ```rust
 use mseq_rt::mseq_core::{DeteTrack, MidiNote, Note, TICKS_PER_BEAT, Track};
