@@ -54,8 +54,8 @@ and `AS`.
 Channels go from 1 to 16, velocities from 1 to 127. **A velocity of 0 is a note off** in MIDI: a
 note played at velocity 0 is never heard.
 
-While the sequencer is paused, what `update` returns is dropped, and so is what `handle_input`
-returns, except `MidiMessage`: the notes you pass on still go out.
+While the sequencer is paused, the instructions from `update` and `handle_input` are dropped. Only
+`MidiMessage` still goes out, so a keyboard passed on through the app still plays.
 
 ## Example
 
