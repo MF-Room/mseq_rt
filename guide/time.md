@@ -34,7 +34,7 @@ drive the sequencer instead: see [Inputs](inputs).
 
 ## Playing notes
 
-`update` and `handle_input` return a list of [`Instruction`]s, sent in that order:
+`init`, `update` and `handle_input` return a list of [`Instruction`]s, sent in that order:
 
 | Instruction | What goes out |
 |---|---|
