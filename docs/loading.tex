@@ -1,0 +1,60 @@
+% Schematic of how DeteTracks reach the app, shown in guide/tracks.md, its steps numbered as the
+% list next to it. `make guide_svg` makes loading.svg from this file, and puts it into
+% guide/tracks.md: edit this one, then run it.
+%
+% The style is the one of architecture.tex: Libertine and Inconsolata at 8 pt, square boxes,
+% straight arrows, green for the user code, orange for the store, every connector black and
+% thicker than the box outlines. Box titles are in bold, code identifiers are in \texttt.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[tt=false, type1=true]{libertine}
+\usepackage[varqu]{zi4}
+\usepackage[libertine]{newtxmath}
+\usetikzlibrary{backgrounds}
+\renewcommand{\small}{\fontsize{8}{10}\selectfont}
+% White background with a margin, so the figure stays readable in a dark theme
+\tikzset{every picture/.append style={show background rectangle, inner frame sep=6pt,
+                                      background rectangle/.style={fill=white}}}
+
+\begin{document}
+\definecolor{cG}{HTML}{009E73}  % user code: Okabe-Ito bluish green
+\definecolor{cA}{HTML}{E69F00}  % the store: Okabe-Ito orange
+% Coordinates in cm, y pointing up. The two stores are on rows y = 1.5 and 0, the rest on the row
+% between them.
+\begin{tikzpicture}[
+    x=1cm, y=1cm, font=\small,
+    % Boxes are placed by the middle of their left edge, so lines along a row stay straight
+    obj/.style   = {draw=black!60, thin, align=center, inner sep=1.5pt, inner xsep=4pt, anchor=west,
+                    minimum height=0.8cm},
+    user/.style  = {obj, fill=cG!20, draw=cG!70!black},
+    store/.style = {obj, fill=cA!35, draw=cA!70!black, minimum width=2.6cm},
+    lbl/.style   = {inner sep=1.5pt, align=center},
+    ar/.style    = {line width=0.8pt, -latex},
+    % A step's number, on the box or the fork it names
+    num/.style   = {circle, fill=black, text=white, font=\small\bfseries, inner sep=0pt,
+                    minimum size=3.6mm},
+  ]
+  \node[user, minimum width=2.3cm] (res) at (0,0.75)
+    {\textbf{\texttt{res/}}\\CSV and MIDI files};
+  \node[user, minimum height=1.15cm] (load) at (3.1,0.75)
+    {\textbf{\texttt{load/}}, on your computer\\\texttt{mseq\_tracks} reads the files\\
+     \texttt{DeteTrack::new} builds your own};
+  \node[store] (desk) at (10.1,1.5) {\textbf{Store}\\On your computer};
+  \node[store] (board) at (10.1,0) {\textbf{Store}\\On the board};
+  \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at (13.7,0.75)
+    {\textbf{App}\\Reads the tracks\\and plays them};
+
+  \draw[ar] (res.east) -- (load.west);
+  % The template's commands, from the fork
+  \coordinate (fork) at ([xshift=5mm]load.east);
+  \draw[ar] (load.east) -- (fork) |- (desk.west) node[lbl, pos=0.75, above] {\texttt{cargo run}};
+  \draw[ar] (fork) |- (board.west) node[lbl, pos=0.75, above] {\texttt{cargo load}};
+  \draw[ar] (desk.east) -- ++(0.45,0) |- ([yshift=2mm]app.west);
+  \draw[ar] (board.east) -- ++(0.45,0) |- ([yshift=-2mm]app.west);
+
+  \node[num] at (res.north west) {1};
+  \node[num] at (load.north west) {2};
+  \node[num] at (fork) {3};
+  \node[num] at (app.north west) {4};
+\end{tikzpicture}
+\end{document}

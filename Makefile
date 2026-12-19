@@ -56,8 +56,12 @@ test:
 	cargo test --all-features
 	cd demo && cargo test
 
+# The guide's schematic, docs/loading.tex, into guide/tracks.md as an SVG. Needs latex and dvisvgm.
+guide_svg:
+	python3 scripts/guide_svg.py
+
 # Hardware-in-the-loop tests (see scripts/hil.sh): all of them, or SCENARIOS="master slave store".
 hil:
 	scripts/hil.sh $(SCENARIOS)
 
-.PHONY: flash rtt build gdb_server gdb flash_debug program size lint test hil
+.PHONY: flash rtt build gdb_server gdb flash_debug program size lint test guide_svg hil
