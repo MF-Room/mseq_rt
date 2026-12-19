@@ -45,7 +45,7 @@ name.
 | `init` | once, right after | sets the tempo, and starts the sequencer |
 | `update` | on each step, `TICKS_PER_BEAT` (24) a beat | returns what plays on this step |
 | `handle_input` | on each MIDI message received | reacts to notes and knobs |
-| `context_changed` | in slave mode only: after `init`, then each time the master starts, stops or continues, or its clock stops | updates what depends on the tempo, or on whether the sequencer plays: `update` doesn't run while the master's clock is stopped |
+| `context_changed` | only in slave mode, after `init` and each time the master starts, stops or continues, or its clock stops | updates what depends on the tempo, or on whether the sequencer plays |
 | `screen` | often: on the board every 50 ms | returns the text on the screen |
 
 `new`, `init` and `update` are required. The others do nothing by default.

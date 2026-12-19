@@ -190,7 +190,7 @@ pub trait App<B: Backend>: Sized {
         vec![]
     }
 
-    /// Called in slave mode only: after `init`, then each time the clock source starts, stops or
+    /// Called only in slave mode, after `init` and each time the clock source starts, stops or
     /// continues, or its clock stops. See [`mseq_core::Conductor::context_changed`]. Does nothing
     /// by default.
     fn context_changed(&mut self, _context: &Context, _store: &mut ObjShelf<B>) {}
