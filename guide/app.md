@@ -1,8 +1,9 @@
 # An app
 
-An app is a type that implements the trait [`App`]. The platform, the board or your computer,
-builds it once, then calls its methods: you write no main loop. Here is a whole app, which plays a
-note on each beat:
+An app is a type that implements the trait [`App`]. You don't write the code that runs it: at
+startup, the board or your computer creates the app, then calls its methods each time something
+happens, such as a clock step or an incoming MIDI message. Here is a whole app, which plays a note
+on each beat:
 
 ```rust
 use mseq_rt::App;
