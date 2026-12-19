@@ -8,11 +8,11 @@ Time is counted in steps. A step is one MIDI clock, and a beat has 24 steps, the
 
 | Length | Steps |
 |---|---|
-| A 4/4 bar | `4 * TICKS_PER_BEAT`, 96 |
-| A beat (a quarter note) | `TICKS_PER_BEAT`, 24 |
-| An eighth note | `TICKS_PER_BEAT / 2`, 12 |
-| An eighth-note triplet | `TICKS_PER_BEAT / 3`, 8 |
-| A sixteenth note | `TICKS_PER_BEAT / 4`, 6 |
+| A 4/4 bar | `4 * TICKS_PER_BEAT` (= 96) |
+| A beat (a quarter note) | `TICKS_PER_BEAT` (= 24) |
+| An eighth note | `TICKS_PER_BEAT / 2` (= 12) |
+| An eighth-note triplet | `TICKS_PER_BEAT / 3` (= 8) |
+| A sixteenth note | `TICKS_PER_BEAT / 4` (= 6) |
 
 A pattern on a grid of sixteenth notes plays its cell `n` on step `n * 6`. Give the numbers you use
 a name in your app, as the template's `TICKS_PER_STEP`.
