@@ -2,8 +2,9 @@
 
 ## Steps
 
-Time is counted in steps, one per MIDI clock: [`TICKS_PER_BEAT`], 24, a beat. `context.get_step()`
-gives the step that `update` prepares, from 0.
+Time is counted in steps. A step is one MIDI clock, and a beat has 24 steps, the constant
+[`TICKS_PER_BEAT`]. Steps are numbered from 0, when the sequencer starts. In `update`,
+`context.get_step()` gives the step about to play.
 
 | Length | Steps |
 |---|---|
