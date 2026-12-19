@@ -37,7 +37,7 @@ fn play_bass(bass: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
 - **Your own track:** implement `Track` on your own type, with its own `play_step`, and call it from
   `update` as above.
 
-## Tracks from files
+## Loading tracks into the store
 
 [mseq_tracks] already builds several kinds of `DeteTrack`, one per module:
 
