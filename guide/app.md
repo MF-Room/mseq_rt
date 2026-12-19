@@ -9,11 +9,11 @@ use mseq_rt::App;
 use mseq_rt::mseq_core::{Context, Instruction, MidiNote, Note, TICKS_PER_BEAT};
 use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 
-pub struct Beat;
+pub struct MyApp;
 
-impl<B: Backend> App<B> for Beat {
+impl<B: Backend> App<B> for MyApp {
     fn new(_store: &mut ObjShelf<B>) -> Self {
-        Beat
+        MyApp
     }
 
     fn init(&mut self, context: &mut Context, _store: &mut ObjShelf<B>) -> Vec<Instruction> {
@@ -33,7 +33,7 @@ impl<B: Backend> App<B> for Beat {
 }
 ```
 
-In the template, the app is `MyApp`, in `app/lib.rs`: replace its code with yours, and keep its
+The template's app has the same name, in `app/lib.rs`: replace its code with yours, and keep the
 name.
 
 ## The methods

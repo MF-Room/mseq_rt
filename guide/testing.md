@@ -27,19 +27,19 @@ use mseq_rt::mseq_core::{Context, Instruction, MidiMessage, MidiNote, Note, TICK
 use mseq_rt::objshelf::{self, Handle, ObjShelf, backend::Backend};
 use mseq_rt::sim::{Options, RamBackend, RamFlash, Sent, Sim};
 
-struct Beat {
+struct MyApp {
     stored: Handle<u8>,
     velocity: u8,
 }
 
-impl<B: Backend> App<B> for Beat
+impl<B: Backend> App<B> for MyApp
 where
     B::Error: Debug,
 {
     fn new(store: &mut ObjShelf<B>) -> Self {
         let stored = objshelf::get_or_insert_with(store, "velocity", || 100).unwrap().unwrap();
         let velocity = objshelf::with(store, &stored, |v| *v).unwrap().unwrap();
-        Beat { stored, velocity }
+        MyApp { stored, velocity }
     }
 
     fn init(&mut self, context: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> {
@@ -85,7 +85,7 @@ fn notes(sent: Vec<Sent>) -> Vec<(u32, u8)> {
 
 // The first boot, on an empty flash.
 let flash = RamFlash::new();
-let mut sim = Sim::<Beat, RamBackend>::new(flash.config(), Options::default()).unwrap();
+let mut sim = Sim::<MyApp, RamBackend>::new(flash.config(), Options::default()).unwrap();
 sim.ticks(48);
 sim.input(0, MidiMessage::CC { channel: 1, controller: 1, value: 40 });
 sim.ticks(48);
@@ -94,7 +94,7 @@ assert_eq!(notes(sim.take_sent()), [(0, 100), (24, 100), (48, 100), (72, 40)]);
 sim.finish().unwrap();
 
 // The next boot keeps the velocity.
-let mut sim = Sim::<Beat, RamBackend>::new(flash.config(), Options::default()).unwrap();
+let mut sim = Sim::<MyApp, RamBackend>::new(flash.config(), Options::default()).unwrap();
 sim.ticks(1);
 assert_eq!(notes(sim.take_sent()), [(0, 40)]);
 sim.finish().unwrap();
