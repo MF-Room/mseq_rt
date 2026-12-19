@@ -39,9 +39,7 @@ fn play_bass(bass: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
 
 ## Tracks from files
 
-[mseq_tracks] builds `DeteTrack`s from files, on your computer: in the template, in `load/`, which then
-writes them into the board's store. A `DeteTrack` can be stored as it is (see
-[The store](store)), and the app reads it in `new`.
+[mseq_tracks] already builds several kinds of `DeteTrack`, one per module:
 
 | Module | Builds a `DeteTrack` from |
 |---|---|
@@ -51,10 +49,18 @@ writes them into the board's store. A `DeteTrack` can be stored as it is (see
 | `drum` | A drum grid: a velocity for each drum on each step, which gives one track per drum |
 | `midi` | A MIDI file |
 
-The template's `load/mod.rs` reads the acid lines of `res/acid/` this way.
+You write these tracks as files, CSV files or MIDI files, in the template's `res/`. When you run
+`cargo run` or `cargo load`, `load/` reads them with mseq_tracks, on your computer, and writes them
+into the store, your computer's or the board's. The app then reads them from the store in `new`
+(see [The store](store)). The template does this with the acid lines of `res/acid/`.
 
-**API:** [`DeteTrack`], [`Track`], [mseq_tracks].
+Your own `DeteTrack`s go into the store the same way. In `load/`, build them with
+`DeteTrack::new`, in code or from your own files, and add each with
+`objects.insert(name, track)`.
+
+**API:** [`DeteTrack`], [`Track`], [mseq_tracks], [`Objects::insert`].
 
 [`DeteTrack`]: https://docs.rs/mseq_core/latest/mseq_core/struct.DeteTrack.html
 [`Track`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Track.html
 [mseq_tracks]: https://docs.rs/mseq_tracks
+[`Objects::insert`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/struct.Objects.html#method.insert
