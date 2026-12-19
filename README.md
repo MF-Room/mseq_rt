@@ -5,16 +5,14 @@
 [![CI](https://github.com/MF-Room/mseq_rt/actions/workflows/ci.yml/badge.svg)](https://github.com/MF-Room/mseq_rt/actions/workflows/ci.yml)
 [![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL_v2.1-blue.svg)](LICENSE)
 
-Write a MIDI sequencer once, and run it on the desktop or on the MSeq board: the MIDI sequencer PCB
-of [mseq_pcb](https://github.com/MF-Room/mseq_pcb), an STM32F413 with two MIDI inputs, a MIDI
-output, an OLED screen and a NOR flash.
+Runtime for MIDI sequencers written in Rust: write a sequencer once, and run it on your computer or
+on the [MSeq board](https://github.com/MF-Room/mseq_pcb). Your app implements one trait, `App`, on
+the [mseq_core](https://crates.io/crates/mseq_core) framework: what it plays and what its screen
+shows.
 
-An app implements one trait, `App`: what it plays and what its screen shows. It is built on the
-[mseq_core](https://crates.io/crates/mseq_core) framework. Its
-[objshelf](https://crates.io/crates/objshelf) store belongs to the platform, which passes it to each
-call and writes its changes in the background when the app calls `flush`. Both platforms run the app
-the same way: the same steps in the same order, in master or slave mode, the same store, the same
-screen.
+mseq_rt provides the rest, the same way on both platforms: the MIDI ports, the clock in master or
+slave mode, a store for the app's data, and the screen. On the board, it is the firmware's kernel,
+built with `#![no_std]`.
 
 <p align="center">
   <img src="docs/architecture.svg"
