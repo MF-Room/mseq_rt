@@ -6,7 +6,7 @@ license = "LGPL-2.1-only"
 readme = "README.md"
 repository = "https://github.com/MF-Room/mseq_rt"
 authors = ["Julien Eudine <julien@eudine.fr>", "Marius Debussche <marius.debussche@gmail.com>"]
-description = "Write a MIDI sequencer once with mseq, and run it on the desktop or on the MSeq board (STM32F413)."
+description = "Runtime for MIDI sequencers: write one once, and run it on your computer or on the MSeq board."
 keywords = ["midi", "sequencer", "embedded", "stm32", "mseq"]
 categories = ["multimedia::audio", "embedded", "no-std"]
 # The board's tools and tests, and the README's schematic, stay in the repository. `demo/` and
