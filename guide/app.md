@@ -41,12 +41,12 @@ name.
 
 | Method | Called | What it does |
 |---|---|---|
-| `new` | once, at startup | builds the app: it can read the store already |
-| `init` | once, right after | sets the tempo, and starts the sequencer |
-| `update` | on each step, `TICKS_PER_BEAT` (24) a beat | returns what plays on this step |
-| `handle_input` | on each MIDI message received | reacts to notes and knobs |
-| `context_changed` | only in slave mode, after `init` and each time the master starts, stops or continues, or its clock stops | updates what depends on the tempo, or on whether the sequencer plays |
-| `screen` | often: on the board every 50 ms | writes the text on the screen |
+| `new` | Once, at startup | Builds the app: it can read the store already |
+| `init` | Once, right after | Sets the tempo, and starts the sequencer |
+| `update` | On each step, `TICKS_PER_BEAT` (24) a beat | Returns what plays on this step |
+| `handle_input` | On each MIDI message received | Reacts to notes and knobs |
+| `context_changed` | Only in slave mode, after `init` and each time the master starts, stops or continues, or its clock stops | Updates what depends on the tempo, or on whether the sequencer plays |
+| `screen` | Often: on the board every 50 ms | Writes the text on the screen |
 
 `new`, `init` and `update` are required. The others do nothing by default.
 
