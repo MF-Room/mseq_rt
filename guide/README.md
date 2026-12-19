@@ -6,8 +6,8 @@ plays a note on each beat, and the next ones show how to add tracks, MIDI inputs
 the screen and tests.
 
 Start your app from [MSeq App Template](https://github.com/MF-Room/mseq_app_template). Its README
-says what to install, how to make your own copy, and which commands run the app. Its example app
-uses everything this guide covers. Then read the chapters in order:
+says what to install, how to make your own copy, and which commands run the app. Then read the
+chapters in order:
 
 | Chapter | What it covers |
 |---|---|
