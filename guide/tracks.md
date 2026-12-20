@@ -389,53 +389,46 @@ In the template, these tracks reach the app in four steps:
    one on the board for `cargo load`.
 4. The app reads the tracks from the store, and plays them (see [The store](store)).
 
-The template's example does this with the acid lines of `res/acid/`.
+### Example: an acid line
 
-### Example: a drum grid
-
-**Step 1**, `res/drums.csv`: a column per drum, a row per sixteenth note, and in each cell the
-velocity of the hit, 0 for none.
+**Step 1**, `res/acid.csv`: a row per sixteenth note, with its note, octave and velocity. `Note`
+plays it, `Tie` holds the note of the row before, and `Rest` plays nothing.
 
 ```text
-# A blank cell ends its drum's loop. The kick loops every 4 rows,
-# the snare every 8 and the hi-hat every 2.
-kick, snare, closed
- 110,     0,     90
-   0,     0,     40
-   0,     0,
-   0,     0,
-    ,   100,
-    ,     0,
-    ,     0,
-    ,     0,
+note,octave,vel,timing
+C,4,110,Note
+C,4,110,Tie
+C,5,90,Note
+C,4,90,Note
+DS,4,110,Note
+C,4,90,Rest
+G,4,90,Note
+AS,4,110,Note
 ```
 
-**Step 2**, in `load/`: `drum::load_from_file` gives a track per drum, named after it, and `read`
-adds each one as `drums/kick`, `drums/snare` and `drums/closed`.
+**Step 2**, in `load/`: `acid::load_from_file` reads it as a `DeteTrack`, and `read` adds it as
+`acid`.
 
 ```rust
 use std::error::Error;
 use std::path::Path;
 
-use mseq_rt::mseq_core::Track;
+use mseq_rt::mseq_core::Note;
 use mseq_rt::project::Objects;
-use mseq_tracks::{Rate, drum};
+use mseq_tracks::acid;
 
 pub fn read(res: &Path, objects: &mut Objects) -> Result<(), Box<dyn Error>> {
-    // The MIDI note of each drum, those of a General MIDI kit.
-    let kit = [("kick", 36), ("snare", 38), ("closed", 42)];
-    // On channel 10, the drums' channel in General MIDI.
-    for track in drum::load_from_file(res.join("drums.csv"), &kit, Rate::Sixteenth, 10)? {
-        objects.insert(format!("drums/{}", track.get_name()), track)?;
-    }
+    // Its root is C, and it plays on MIDI channel 1.
+    let line = acid::load_from_file(res.join("acid.csv"), Note::C, 1, "acid")?;
+    objects.insert("acid", line)?;
     Ok(())
 }
 ```
 
 Step 3 is the template's, with nothing to write.
 
-**Step 4**, in the app: `read_drums` reads the tracks back in `new`, and `play_drums` plays them
-all in `update`.
+**Step 4**, in the app: `read_acid` reads the track back in `new`, and `play_acid` plays it in
+`update`.
 
 ```rust
 use core::fmt::Debug;
@@ -443,29 +436,24 @@ use core::fmt::Debug;
 use mseq_rt::mseq_core::{Context, DeteTrack, Instruction, Track};
 use mseq_rt::objshelf::{self, ObjShelf, backend::Backend};
 
-// Called from `new`: the tracks of `drums/`.
-fn read_drums<B: Backend>(store: &mut ObjShelf<B>) -> Vec<DeteTrack>
+// Called from `new`.
+fn read_acid<B: Backend>(store: &mut ObjShelf<B>) -> DeteTrack
 where
     B::Error: Debug,
 {
-    let mut drums = Vec::new();
-    for name in objshelf::list(store) {
-        if name.starts_with("drums/") {
-            let drum = objshelf::get::<DeteTrack, B>(store, &name)
-                .and_then(|handle| objshelf::with(store, &handle, DeteTrack::clone))
-                .expect("a DeteTrack")
-                .expect("never busy in `new`");
-            drums.push(drum);
-        }
-    }
-    drums
+    objshelf::get::<DeteTrack, B>(store, "acid")
+        .and_then(|handle| objshelf::with(store, &handle, DeteTrack::clone))
+        .expect("a DeteTrack")
+        .expect("never busy in `new`")
 }
 
 // Called from `update`.
-fn play_drums(drums: &mut [DeteTrack], context: &Context) -> Vec<Instruction> {
-    drums.iter_mut().flat_map(|drum| drum.play_step(context.get_step())).collect()
+fn play_acid(acid: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
+    acid.play_step(context.get_step())
 }
 ```
+
+The template's example does the same with each file of `res/acid/`.
 
 ## Creating your own `DeteTrack`s
 
@@ -514,13 +502,13 @@ fn bass(res: &Path) -> Result<DeteTrack, Box<dyn Error>> {
 }
 ```
 
-The app then reads `bass` from the store as it reads the drums. It can also call `DeteTrack::new`
+The app then reads `bass` from the store as it reads the acid line. It can also call `DeteTrack::new`
 itself, in code.
 
 - **Transpose:** `bass.transpose(Some(Note::F))` moves a `DeteTrack` from its root, `Note::C` above,
   to F. `transpose(None)` takes it back.
 
-**API:** [`Track`], [`seed`], [rand], [`DeteTrack`], [mseq_tracks], [`drum::load_from_file`],
+**API:** [`Track`], [`seed`], [rand], [`DeteTrack`], [mseq_tracks], [`acid::load_from_file`],
 [`Objects::insert`], [objshelf].
 
 [`Track`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Track.html
@@ -528,6 +516,6 @@ itself, in code.
 [rand]: https://docs.rs/rand
 [`DeteTrack`]: https://docs.rs/mseq_core/latest/mseq_core/struct.DeteTrack.html
 [mseq_tracks]: https://docs.rs/mseq_tracks
-[`drum::load_from_file`]: https://docs.rs/mseq_tracks/latest/mseq_tracks/drum/fn.load_from_file.html
+[`acid::load_from_file`]: https://docs.rs/mseq_tracks/latest/mseq_tracks/acid/fn.load_from_file.html
 [`Objects::insert`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/struct.Objects.html#method.insert
 [objshelf]: https://docs.rs/objshelf
