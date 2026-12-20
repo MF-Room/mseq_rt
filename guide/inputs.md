@@ -102,10 +102,11 @@ impl<B: Backend> App<B> for Controls {
 `mseq_rt::mode()` says which one the app runs in, for the whole run:
 
 - **Master:** the app makes its own clock, at the tempo of `context.set_bpm`.
-- **Slave:** it follows the clock, Start, Stop and Continue of input 0 (MIDI IN 1 on the board).
-  Those don't reach `handle_input`; the other messages of input 0 do. The tempo is the master's:
-  `context.get_bpm()` is `None` until a beat has been measured, and again once the clock stops,
-  when `context_changed` is called.
+- **Slave:** the app follows the clock, Start, Stop and Continue of input 0 (MIDI IN 1 on the
+  board). These don't reach `handle_input`, but the other messages of input 0 do. The tempo is the
+  master's. `context.get_bpm()` is `None` until the app has measured one beat of the master's
+  clock, and again once that clock has stopped for 500 ms. `update` isn't called while the clock is
+  stopped, so `context_changed` is called instead, to tell the app.
 
 On the board, switch SW3 picks the mode, read at boot: MST or SLV. On your computer, `-s` does.
 `context.start()` in `init` is right for both: in slave mode, the app then waits for the master's
