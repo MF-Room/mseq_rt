@@ -149,8 +149,8 @@ The template's `tests/record.rs` tests its example app with the objects of `res/
 - **Slave mode:** `Options { mode: Mode::Slave, ..Options::default() }`. Then
   `sim.input(0, MidiMessage::Start)` starts the app, and each tick is a clock from the master.
 - **The screen:** `sim.screen()` gives its lines, cut as the board cuts them.
-- **What fits the board:** the template's `template/fits.rs` checks that `res/` fits the store and
-  that the app's heap stays under half of the board's, with `sim::HeapMeter`.
+- **What fits the board:** `make test` also checks that `res/` fits the board's store, and that the
+  app's heap stays under half of the board's.
 
 `make check`, in the template, runs all the tests, as CI does.
 
