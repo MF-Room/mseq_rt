@@ -16,6 +16,7 @@ pub struct Wander {
 
 impl Wander {
     pub fn new() -> Self {
+        // Seeded with mseq_rt's random seed, new on each run.
         Wander { rng: SmallRng::seed_from_u64(mseq_rt::seed()) }
     }
 }
@@ -41,8 +42,7 @@ impl Track for Wander {
 `Wander` needs the [rand] crate without std: `rand = { version = "0.10", default-features = false }`.
 
 The app keeps a `Wander`, and plays it from `update` with
-`self.wander.play_step(context.get_step())`. `mseq_rt::seed()` is new on each run, and
-`MSEQ_SEED` plays a run again (see [The screen and the log](screen)).
+`self.wander.play_step(context.get_step())`.
 
 ## Loading ready-made `DeteTrack`s from files into the store
 
