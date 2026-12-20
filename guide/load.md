@@ -382,7 +382,7 @@ The app reads them back as [The store](store) shows, for example with
 `objshelf::get::<Pattern, B>(store, "patterns/bass")`.
 
 The closure gets the file's path and its name, so a file can be in any format, read with any
-crate. [Tracks](tracks) reads tracks from CSV files the same way.
+crate. [Tracks](tracks) reads tracks from CSV and MIDI files the same way.
 
 ## Keeping what the app made
 
