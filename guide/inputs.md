@@ -1,7 +1,6 @@
 # Inputs
 
-`handle_input` is the method of the app called for each MIDI message it receives, between two
-steps:
+`handle_input` is the method of the app called for each MIDI message it receives:
 
 ```rust
 # use mseq_rt::mseq_core::{Context, Instruction, MidiMessage};
