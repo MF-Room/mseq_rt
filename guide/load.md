@@ -427,12 +427,13 @@ pub fn dump(stored: &mut Stored, res: &Path) -> Result<(), Box<dyn Error>> {
 - **Before changing a type:** `cargo dump` reads the store with your current types. Run it before
   you change one.
 
-The template's `tests/record.rs` tests both, with `Objects::write_sim` and `read_sim` in place of
-`cargo load` and `cargo dump`.
+The template's `tests/record.rs` tests both, with `load_sim` and `read_sim` in place of `cargo load`
+and `cargo dump`.
 
-**API:** [`Objects`], [`Stored`], [`read_sim`], [toml].
+**API:** [`Objects`], [`Stored`], [`load_sim`], [`read_sim`], [toml].
 
 [`Objects`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/struct.Objects.html
 [`Stored`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/struct.Stored.html
+[`load_sim`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/fn.load_sim.html
 [`read_sim`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/fn.read_sim.html
 [toml]: https://docs.rs/toml

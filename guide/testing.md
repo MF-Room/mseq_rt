@@ -100,10 +100,49 @@ assert_eq!(notes(sim.take_sent()), [(0, 40)]);
 sim.finish().unwrap();
 ```
 
-In the template, put your tests in the `tests/` folder, in as many files as you like. For example,
-`tests/record.rs` tests the template's example app with the objects of `res/` in the store. It
-writes them into the flash with `Objects::write_sim`, as `cargo load` writes them into the board's,
-then boots the app on that flash.
+In the template, put your tests in the `tests/` folder, in as many files as you like.
+
+To test the app with the objects of `res/` in its store, `load_sim` does what `cargo load` does, in
+the sim. It runs the `read` of your `load/`, and writes the objects into the flash, on which the app
+then boots:
+
+```rust
+# use mseq_rt::App;
+# use mseq_rt::mseq_core::{Context, Instruction};
+# use mseq_rt::objshelf::{ObjShelf, backend::Backend};
+# struct MyApp;
+# impl<B: Backend> App<B> for MyApp {
+#     fn new(_: &mut ObjShelf<B>) -> Self {
+#         MyApp
+#     }
+#     fn init(&mut self, _: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> {
+#         vec![]
+#     }
+#     fn update(&mut self, _: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> {
+#         vec![]
+#     }
+# }
+# mod load {
+#     use std::error::Error;
+#     use std::path::Path;
+#     use mseq_rt::project::Objects;
+#     pub fn read(_: &Path, objects: &mut Objects) -> Result<(), Box<dyn Error>> {
+#         objects.insert("patterns/bass", 9u32)
+#     }
+# }
+use std::path::Path;
+
+use mseq_rt::project::load_sim;
+use mseq_rt::sim::{Options, RamFlash, Sim};
+
+let res = Path::new(env!("CARGO_MANIFEST_DIR")).join("res");
+let flash = RamFlash::new();
+load_sim(&flash, &res, load::read).unwrap();
+let mut sim = Sim::<MyApp>::boot(&flash, Options::default()).unwrap();
+```
+
+The template's `tests/record.rs` tests its example app with the objects of `res/`, and checks with
+`read_sim` what `cargo dump` would write.
 
 ## What else to test
 
@@ -115,9 +154,11 @@ then boots the app on that flash.
 
 `make check`, in the template, runs all the tests, as CI does.
 
-**API:** [`sim`], [`Sim`], [`RamFlash`], [`HeapMeter`].
+**API:** [`sim`], [`Sim`], [`RamFlash`], [`load_sim`], [`read_sim`], [`HeapMeter`].
 
 [`sim`]: https://docs.rs/mseq_rt/latest/mseq_rt/sim/index.html
 [`Sim`]: https://docs.rs/mseq_rt/latest/mseq_rt/sim/struct.Sim.html
 [`RamFlash`]: https://docs.rs/mseq_rt/latest/mseq_rt/sim/struct.RamFlash.html
+[`load_sim`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/fn.load_sim.html
+[`read_sim`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/fn.read_sim.html
 [`HeapMeter`]: https://docs.rs/mseq_rt/latest/mseq_rt/sim/struct.HeapMeter.html
