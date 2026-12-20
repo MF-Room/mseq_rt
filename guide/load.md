@@ -9,7 +9,7 @@ arguments.
 | Function | Called by | What it does |
 |---|---|---|
 | `read` | `cargo run`, `cargo load` | Reads the files of `res/` into objects |
-| `dump` | `cargo dump` | Writes into `res/` what the app made |
+| `dump` | `cargo dump`, `cargo dump --desktop` | Writes into `res/` what the app made |
 
 ## Reading the files
 
@@ -387,9 +387,16 @@ crate. [Tracks](tracks) reads tracks from CSV and MIDI files the same way.
 
 ## Keeping what the app made
 
-What the app saves while it runs, such as a recorded pattern, goes at the next load. `cargo dump`
-keeps it. It reads the board's store, or your computer's with `cargo dump --desktop`, and calls
-`dump`, which writes it into `res/`:
+What the app saves while it runs, such as a recorded pattern, is lost at the next `cargo run` or
+`cargo load`, since each empties the store. To keep it, run `cargo dump` first. It reads the store
+where the app ran:
+
+| Where the app ran | Command |
+|---|---|
+| On the board, with `cargo load` | `cargo dump` |
+| On your computer, with `cargo run` | `cargo dump --desktop` |
+
+Then it calls `dump`, which writes into `res/` what the app made:
 
 ```rust
 # use get_size2::GetSize;
