@@ -4,10 +4,9 @@ The store keeps the app's data: its patterns, its settings, what it records. On 
 the NOR flash, 2 MiB, which keeps it with the power off. On your computer it is a folder of the same
 size, `target/store` in the template.
 
-It holds objects, each under a name of up to 64 bytes, such as `patterns/bass`: a `/` only groups
-names, as a folder does. An object is any type that derives `Serialize` and `Deserialize` (serde)
-and `GetSize` (get-size2), or mseq_core's `DeteTrack`, of up to 32 KiB. It is read back with the
-type it was written with.
+It holds objects, each under a name of up to 64 bytes, such as `settings`. An object is any type
+that derives `Serialize` and `Deserialize` (serde) and `GetSize` (get-size2), or mseq_core's
+`DeteTrack`, of up to 32 KiB. It is read back with the type it was written with.
 
 ## Where objects come from
 
