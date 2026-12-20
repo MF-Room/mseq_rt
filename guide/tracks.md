@@ -160,9 +160,7 @@ fn bass() -> DeteTrack {
 ```
 
 In `load/`, `read` adds it with `objects.insert("bass", bass())?`, and the app reads `bass` from the
-store as it reads the acid line. `load/` runs on your computer, so the notes can also come from a
-file in a format of your own, read with any crate. The app can also call `DeteTrack::new` itself,
-in code.
+store as it reads the acid line. The app can also call `DeteTrack::new` itself, in code.
 
 - **Transpose:** `bass.transpose(Some(Note::F))` moves a `DeteTrack` from its root, `Note::C` above,
   to F. `transpose(None)` takes it back.
