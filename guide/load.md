@@ -419,8 +419,9 @@ pub fn dump(stored: &mut Stored, res: &Path) -> Result<(), Box<dyn Error>> {
 }
 ```
 
-- **Never over a file:** `write_new_files` writes only the objects with no file yet. Your files
-  stay as they are, with their comments.
+- **Never over a file:** `write_new_files` writes only the objects with no file yet, such as
+  `patterns/rec1`. It never overwrites an existing file, so if the app changed `patterns/bass`, that
+  change isn't saved.
 - **Before changing a type:** `cargo dump` reads the store with your current types. Run it before
   you change one.
 - **Other objects:** `stored.list()` gives the names of the objects, and `stored.read::<T>(name)`
