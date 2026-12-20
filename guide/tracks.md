@@ -398,8 +398,8 @@ The template's example does this with the acid lines of `res/acid/`.
 velocity of the hit, 0 for none.
 
 ```text
-# A blank cell ends its drum's loop. The kick loops every 4 rows, the snare every 8 and the hi-hat
-# every 2.
+# A blank cell ends its drum's loop. The kick loops every 4 rows,
+# the snare every 8 and the hi-hat every 2.
 kick, snare, closed
  110,     0,     90
    0,     0,     40
