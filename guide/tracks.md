@@ -46,7 +46,8 @@ The app keeps a `Wander`, and plays it from `update` with
 
 ## Loading ready-made `DeteTrack`s from files into the store
 
-The most common track is a fixed loop of notes, and mseq_core has one ready, [`DeteTrack`].
+The most common track is a deterministic one, a fixed loop of notes, and mseq_core has one ready,
+[`DeteTrack`]. You give it its length, its notes and its MIDI channel, and it plays them in a loop.
 
 [mseq_tracks] already builds several kinds of `DeteTrack`, one per module. Each module can load its
 kind from a file, with its `load_from_file`:
