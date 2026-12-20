@@ -5,8 +5,8 @@ the NOR flash, 2 MiB, which keeps it with the power off. On your computer it is 
 size, `target/store` in the template.
 
 It holds objects, each under a name of up to 64 bytes. An object is any type that derives
-`Serialize` and `Deserialize` (serde) and `GetSize` (get-size2), or mseq_core's `DeteTrack`, of up
-to 32 KiB. It is read back with the type it was written with.
+`Serialize` and `Deserialize` (serde) and `GetSize` (get-size2), or mseq_core's
+[`DeteTrack`](tracks), of up to 32 KiB. It is read back with the type it was written with.
 
 ## Where objects come from
 
