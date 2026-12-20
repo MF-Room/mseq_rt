@@ -16,12 +16,16 @@ fn handle_input(
 # }
 ```
 
-`input_id` is the input the message came from:
+`input_id` is the input the message came from.
 
-| `input_id` | On the board | On your computer, with the template |
-|---|---|---|
-| 0 | MIDI IN 1 | The port of `cargo run -- <out> <in>` |
-| 1 | MIDI IN 2 | In slave mode, `cargo run -- -s <out> <clock> <in>`: the in port, the clock port being 0 |
+| `input_id` | On the board | On your computer | On your computer, in slave mode |
+|---|---|---|---|
+| 0 | MIDI IN 1 | `<in>` | `<clock>` |
+| 1 | MIDI IN 2 | Not used | `<in>` |
+
+On your computer, `<in>` and `<clock>` are MIDI ports, given by their numbers to
+`cargo run -- <out> <in>`, or to `cargo run -- -s <out> <clock> <in>` in slave mode. `cargo run`
+alone lists the ports and asks for them. Master and slave, below, explains slave mode.
 
 `input` is the message, a [`MidiMessage`]: `NoteOn`, `NoteOff`, `CC` (a knob or a button), `PC`
 or `PitchBend`, each with its channel. `context` can be read but not changed here. The instructions
