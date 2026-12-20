@@ -34,8 +34,9 @@ Each returns a `Result`, an error if the object is missing or of another type. *
 the store is busy**, while a flush writes it. Try again at a later step. In the app's `new`, nothing
 is busy yet.
 
-Changes stay in RAM until a flush writes them: call `mseq_rt::flush()` after a change, and it is
-done in the background, a few milliseconds later.
+**To make sure a change is written, call `mseq_rt::flush()` after it.** The store keeps changes in
+RAM and doesn't write them right away, since writing the flash is slow. A flush writes them, in the
+background, a few milliseconds later. Until then, a change is lost if the power goes off.
 
 ## Example
 
