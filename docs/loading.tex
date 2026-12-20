@@ -41,23 +41,22 @@
   \node[user, minimum width=2.3cm] (res) at (0,0.75)
     {\textbf{\texttt{res/}}\\CSV and MIDI files};
   % Steps 2 and 3: your load/ reads, then the template writes
-  \node[user, minimum height=1.15cm] (load) at ([xshift=9mm]res.east)
-    {\textbf{\texttt{load/}}\\\texttt{mseq\_tracks} reads the files\\
-     \texttt{DeteTrack::new} builds your own};
-  \node[rest, minimum height=1.15cm] (write) at ([xshift=6mm]load.east)
-    {\textbf{The template}\\Writes the tracks\\into the store};
+  \node[user, minimum width=3.4cm, minimum height=1.15cm] (load) at ([xshift=9mm]res.east)
+    {\textbf{Reading the tracks}\\Your \texttt{load/}, with\\\texttt{mseq\_tracks}};
+  \node[rest, minimum width=3.4cm, minimum height=1.15cm] (write) at ([xshift=6mm]load.east)
+    {\textbf{Writing the tracks}\\The template puts\\them into the store};
   \node[store, minimum height=1.15cm] (store) at ([xshift=9mm]write.east)
     {\textbf{Store}\\On your computer\\or on the board};
   \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at ([xshift=6mm]store.east)
     {\textbf{App}\\Reads the tracks\\and plays them};
 
-  % The frame of steps 2 and 3, one command on your computer
+  % The frame of steps 2 and 3, code run on your computer: yours, then the template's
   \coordinate (frame bottom) at (0,0);
   \coordinate (frame top) at (0,1.65);
   \coordinate (frame left) at ([xshift=-3mm]load.west);
   \coordinate (frame right) at ([xshift=3mm]write.east);
   \draw[frame] (frame left |- frame bottom) rectangle (frame right |- frame top);
-  \node[ttl] at (frame left |- frame top) {On your computer};
+  \node[ttl] at (frame left |- frame top) {Code run on your computer};
 
   \draw[ar] (res.east) -- (load.west);
   \draw[ar] (load.east) -- (write.west);
