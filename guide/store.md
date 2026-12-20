@@ -11,11 +11,7 @@ It holds objects, each under a name of up to 64 bytes. An object is any type tha
 ## Where objects come from
 
 In the template, the objects in the store are created at build time. The chapter
-[Loading the store](load) shows how to load yours into the store, during the build. Each load
-empties the store first, so the store only ever holds objects of the app that reads them.
-
-What the app writes while it runs, such as a recorded pattern, goes at the next load, unless
-`cargo dump` keeps it.
+[Loading the store](load) shows how to load yours into the store, during the build.
 
 ## Reading and writing
 
