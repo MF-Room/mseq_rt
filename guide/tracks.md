@@ -38,13 +38,6 @@ impl Track for Wander {
 }
 ```
 
-`Wander` uses the [rand] crate. The app's `Cargo.toml` takes it without its default features, which
-need std, so that it builds for the board too:
-
-```toml
-rand = { version = "0.10", default-features = false }
-```
-
 The app keeps a `Wander`, and plays it from `update` with
 `self.wander.play_step(context.get_step())`. `mseq_rt::seed()` is new on each run, and
 `MSEQ_SEED` plays a run again (see [The screen and the log](screen)).
