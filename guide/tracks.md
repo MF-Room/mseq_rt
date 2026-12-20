@@ -460,53 +460,34 @@ The template's example does the same with each file of `res/acid/`.
 
 ## Creating your own `DeteTrack`s
 
-`DeteTrack::new` builds a `DeteTrack` from its length, its notes and its MIDI channel. To build
-tracks from files in a format of your own, do it in `load/`, at step 2 of the schematic. `load/`
-runs on your computer, so it can read any file and use any crate.
+`DeteTrack::new` builds a `DeteTrack` from its length, its notes and its MIDI channel. Build yours
+in `load/`, at step 2 of the schematic. Steps 3 and 4 then take them to the app, as they do the
+ready-made ones.
 
-### Example: a bass line in a format of your own
-
-`res/bass.txt` gives a MIDI note number for each sixteenth note, or `.` for a rest:
-
-```text
-36 . 48 . 43 . . 36 . 36 48 . 46 . 43 .
-```
-
-In `load/`, `bass` reads it, and `read` adds it as `bass`:
+### Example: a bass line
 
 ```rust
-use std::error::Error;
-use std::fs;
-use std::path::Path;
-
 use mseq_rt::mseq_core::{DeteTrack, MidiNote, Note, TICKS_PER_BEAT};
-use mseq_rt::project::Objects;
 
-pub fn read(res: &Path, objects: &mut Objects) -> Result<(), Box<dyn Error>> {
-    objects.insert("bass", bass(res)?)?;
-    Ok(())
-}
-
-// A bar of sixteenth notes, on channel 2.
-fn bass(res: &Path) -> Result<DeteTrack, Box<dyn Error>> {
-    let sixteenth = TICKS_PER_BEAT / 4;
-    let text = fs::read_to_string(res.join("bass.txt"))?;
-    let cells: Vec<&str> = text.split_whitespace().collect();
-    let mut notes = Vec::new();
-    for (step, cell) in (0..).zip(&cells) {
-        if *cell != "." {
-            // Each note is (the note, the step it starts on, its length in steps).
-            let note = MidiNote::from_midi_value(cell.parse()?, 100);
-            notes.push((note, step * sixteenth, sixteenth));
-        }
-    }
-    let len = cells.len() as u32 * sixteenth;
-    Ok(DeteTrack::new(len, notes, Note::C, 2, "bass"))
+// A bar of bass on MIDI channel 2: C, C, G and B-flat, one on each beat.
+fn bass() -> DeteTrack {
+    let beat = TICKS_PER_BEAT;
+    // Each note is (the note, the step it starts on, its length in steps).
+    let notes = vec![
+        (MidiNote::new(Note::C, 2, 100), 0, beat / 2),
+        (MidiNote::new(Note::C, 2, 100), beat, beat / 2),
+        (MidiNote::new(Note::G, 2, 100), 2 * beat, beat / 2),
+        (MidiNote::new(Note::AS, 2, 100), 3 * beat, beat / 2),
+    ];
+    // 4 beats long, with C as its root.
+    DeteTrack::new(4 * beat, notes, Note::C, 2, "bass")
 }
 ```
 
-The app then reads `bass` from the store as it reads the acid line. It can also call `DeteTrack::new`
-itself, in code.
+In `load/`, `read` adds it with `objects.insert("bass", bass())?`, and the app reads `bass` from the
+store as it reads the acid line. `load/` runs on your computer, so the notes can also come from a
+file in a format of your own, read with any crate. The app can also call `DeteTrack::new` itself,
+in code.
 
 - **Transpose:** `bass.transpose(Some(Note::F))` moves a `DeteTrack` from its root, `Note::C` above,
   to F. `transpose(None)` takes it back.
