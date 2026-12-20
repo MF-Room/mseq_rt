@@ -52,32 +52,28 @@ use mseq_rt::mseq_core::{Context, Instruction, MidiMessage};
 use mseq_rt::objshelf::{self, Handle, ObjShelf, backend::Backend};
 use serde::{Deserialize, Serialize};
 
-/// The object `settings`, with the derives that the store needs.
+/// The object `settings`.
 #[derive(Clone, Default, Serialize, Deserialize, GetSize)]
 pub struct Settings {
     pub pattern: u8,
 }
 
 pub struct Keeper {
-    /// The handle on `settings`, taken once, in `new`.
     settings: Handle<Settings>,
-    /// The pattern chosen.
     pattern: u8,
-    /// Whether the pattern still waits to be saved, after the store was busy.
+    /// The pattern isn't saved yet, since the store was busy.
     unsaved: bool,
 }
 
-// `Debug` on the store's errors, for `expect` and `error!`.
 impl<B: Backend> App<B> for Keeper
 where
     B::Error: Debug,
 {
     fn new(store: &mut ObjShelf<B>) -> Self {
-        // A handle on `settings`. On the first run, it is added with Settings::default().
+        // Added on the first run, with Settings::default().
         let settings = objshelf::get_or_insert_with(store, "settings", Settings::default)
             .expect("settings of another type: load the store again")
             .expect("never busy in `new`");
-        // The saved pattern, read through the handle.
         let pattern = objshelf::with(store, &settings, |s| s.pattern)
             .expect("settings read")
             .expect("never busy in `new`");
@@ -90,7 +86,6 @@ where
     }
 
     fn update(&mut self, _: &mut Context, store: &mut ObjShelf<B>) -> Vec<Instruction> {
-        // If the store was busy at the last save, try again.
         if self.unsaved {
             self.save(store);
         }
@@ -104,7 +99,6 @@ where
         _: &Context,
         store: &mut ObjShelf<B>,
     ) -> Vec<Instruction> {
-        // CC 20 picks the pattern, and saves it.
         if let MidiMessage::CC { controller: 20, value, .. } = input {
             self.pattern = value;
             self.save(store);
@@ -114,7 +108,6 @@ where
 }
 
 impl Keeper {
-    /// Changes `settings` in RAM, then asks for a flush to write it.
     fn save<B: Backend>(&mut self, store: &mut ObjShelf<B>)
     where
         B::Error: Debug,
@@ -123,12 +116,10 @@ impl Keeper {
         match objshelf::with_mut(store, &self.settings, |s| s.pattern = pattern) {
             Ok(Some(())) => {
                 self.unsaved = false;
-                // Writes the change to the flash, in the background.
                 mseq_rt::flush();
             }
             // Busy: try again on the next step.
             Ok(None) => self.unsaved = true,
-            // A missing object, or one of another type.
             Err(e) => error!("Settings not saved: {e:?}"),
         }
     }
