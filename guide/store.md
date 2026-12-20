@@ -30,9 +30,9 @@ objshelf's functions take the store that each method of the app gets:
 | `objshelf::get_or_insert_with(store, name, \|\| …)` | A handle, adding the object first if it doesn't exist |
 | `mseq_rt::flush()` | Writes the changes to the flash, in the background |
 
-Each returns a `Result`, an error for a missing object or one of another type, and within it an
-`Option`: **`Ok(None)` means busy**, while a flush writes the store. Try again at a later step.
-In `new`, nothing is busy yet.
+Each returns a `Result`, an error if the object is missing or of another type. **`Ok(None)` means
+the store is busy**, while a flush writes it. Try again at a later step. In `new`, nothing is busy
+yet.
 
 Changes stay in RAM until a flush writes them: call `mseq_rt::flush()` after a change, and it is
 done in the background, a few milliseconds later.
