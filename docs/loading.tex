@@ -20,8 +20,8 @@
 \begin{document}
 \definecolor{cG}{HTML}{009E73}  % user code: Okabe-Ito bluish green
 \definecolor{cA}{HTML}{E69F00}  % the store: Okabe-Ito orange
-% Coordinates in cm, y pointing up. The two stores are on rows y = 1.5 and 0, the rest on the row
-% between them. Steps 2 and 3 are one command, so they share a frame.
+% Coordinates in cm, y pointing up, every box on one row. Steps 2 and 3 are one command, so they
+% share a frame.
 \begin{tikzpicture}[
     x=1cm, y=1cm, font=\small,
     % Boxes are placed by the middle of their left edge, so lines along a row stay straight
@@ -38,42 +38,31 @@
     num/.style   = {circle, fill=black, text=white, font=\small\bfseries, inner sep=0pt,
                     minimum size=3.6mm},
   ]
-  % The rows: the stores on y = 1.5 and 0, the rest between them
-  \coordinate (top row) at (0,1.5);
-  \coordinate (mid row) at (0,0.75);
-  \coordinate (bottom row) at (0,0);
-
-  \node[user, minimum width=2.3cm] (res) at (mid row)
+  \node[user, minimum width=2.3cm] (res) at (0,0.75)
     {\textbf{\texttt{res/}}\\CSV and MIDI files};
   % Steps 2 and 3: your load/ reads, then the template writes
-  \node[user, minimum height=1.15cm] (load) at (3.1,0.75)
+  \node[user, minimum height=1.15cm] (load) at ([xshift=9mm]res.east)
     {\textbf{\texttt{load/}}\\\texttt{mseq\_tracks} reads the files\\
      \texttt{DeteTrack::new} builds your own};
   \node[rest, minimum height=1.15cm] (write) at ([xshift=6mm]load.east)
     {\textbf{The template}\\Writes the tracks\\into the store};
-  \coordinate (fork) at ([xshift=5mm]write.east);
-  \path (fork) ++(2.8,0) coordinate (stores);
-  \node[store] (desk) at (stores |- top row) {\textbf{Store}\\On your computer};
-  \node[store] (board) at (stores |- bottom row) {\textbf{Store}\\On the board};
-  \path (desk.east) ++(0.95,0) coordinate (apps);
-  \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at (apps |- mid row)
+  \node[store, minimum height=1.15cm] (store) at ([xshift=9mm]write.east)
+    {\textbf{Store}\\On your computer\\or on the board};
+  \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at ([xshift=6mm]store.east)
     {\textbf{App}\\Reads the tracks\\and plays them};
 
-  % The frame of the command that runs steps 2 and 3, from load/ to past the fork
-  \coordinate (frame bottom) at (0,-0.3);
-  \coordinate (frame top) at (0,1.8);
+  % The frame of steps 2 and 3, one command on your computer
+  \coordinate (frame bottom) at (0,0);
+  \coordinate (frame top) at (0,1.65);
   \coordinate (frame left) at ([xshift=-3mm]load.west);
-  \coordinate (frame right) at ([xshift=4mm]fork);
+  \coordinate (frame right) at ([xshift=3mm]write.east);
   \draw[frame] (frame left |- frame bottom) rectangle (frame right |- frame top);
-  \node[ttl] at (frame left |- frame top)
-    {\texttt{cargo run} or \texttt{cargo load}, on your computer};
+  \node[ttl] at (frame left |- frame top) {On your computer};
 
   \draw[ar] (res.east) -- (load.west);
   \draw[ar] (load.east) -- (write.west);
-  \draw[ar] (write.east) -- (fork) |- (desk.west) node[lbl, pos=0.75, above] {\texttt{cargo run}};
-  \draw[ar] (fork) |- (board.west) node[lbl, pos=0.75, above] {\texttt{cargo load}};
-  \draw[ar] (desk.east) -- ++(0.45,0) |- ([yshift=2mm]app.west);
-  \draw[ar] (board.east) -- ++(0.45,0) |- ([yshift=-2mm]app.west);
+  \draw[ar] (write.east) -- (store.west);
+  \draw[ar] (store.east) -- (app.west);
 
   \node[num] at (res.north west) {1};
   \node[num] at (load.north west) {2};
