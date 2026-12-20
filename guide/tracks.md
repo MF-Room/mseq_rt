@@ -1,8 +1,11 @@
 # Tracks
 
 A track is anything that implements mseq_core's [`Track`] trait. On each step, its `play_step`
-returns the instructions of that step. So a track can play anything, such as a melody chosen at
-random:
+returns the instructions of that step. So a track can play anything.
+
+## Implementing the `Track` trait
+
+`Wander` plays a melody chosen at random:
 
 ```rust
 use mseq_rt::mseq_core::{Instruction, MidiNote, TICKS_PER_BEAT, Track};
