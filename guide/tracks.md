@@ -6,17 +6,17 @@ random:
 
 ```rust
 use mseq_rt::mseq_core::{Instruction, MidiNote, TICKS_PER_BEAT, Track};
+use rand::rngs::SmallRng;
+use rand::{RngExt, SeedableRng};
 
 /// On each eighth note, a note of the C minor pentatonic scale, at random.
 pub struct Wander {
-    /// The state of its random generator.
-    state: u64,
+    rng: SmallRng,
 }
 
 impl Wander {
     pub fn new() -> Self {
-        // Seeded by mseq_rt, never with 0, on which the generator would stay.
-        Wander { state: mseq_rt::seed() | 1 }
+        Wander { rng: SmallRng::seed_from_u64(mseq_rt::seed()) }
     }
 }
 
@@ -26,13 +26,9 @@ impl Track for Wander {
         if step % eighth != 0 {
             return vec![];
         }
-        // The next random number, by xorshift.
-        self.state ^= self.state << 13;
-        self.state ^= self.state >> 7;
-        self.state ^= self.state << 17;
         // C, E-flat, F, G and B-flat, from middle C.
         let scale = [60, 63, 65, 67, 70];
-        let note = scale[(self.state % 5) as usize];
+        let note = scale[self.rng.random_range(0..scale.len())];
         vec![Instruction::PlayNote {
             midi_note: MidiNote::from_midi_value(note, 100),
             len: eighth,
@@ -40,6 +36,13 @@ impl Track for Wander {
         }]
     }
 }
+```
+
+`Wander` uses the [rand] crate. The app's `Cargo.toml` takes it without its default features, which
+need std, so that it builds for the board too:
+
+```toml
+rand = { version = "0.10", default-features = false }
 ```
 
 The app keeps a `Wander`, and plays it from `update` with
@@ -521,11 +524,12 @@ itself, in code.
 - **Transpose:** `bass.transpose(Some(Note::F))` moves a `DeteTrack` from its root, `Note::C` above,
   to F. `transpose(None)` takes it back.
 
-**API:** [`Track`], [`seed`], [`DeteTrack`], [mseq_tracks], [`drum::load_from_file`],
+**API:** [`Track`], [`seed`], [rand], [`DeteTrack`], [mseq_tracks], [`drum::load_from_file`],
 [`Objects::insert`], [objshelf].
 
 [`Track`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Track.html
 [`seed`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.seed.html
+[rand]: https://docs.rs/rand
 [`DeteTrack`]: https://docs.rs/mseq_core/latest/mseq_core/struct.DeteTrack.html
 [mseq_tracks]: https://docs.rs/mseq_tracks
 [`drum::load_from_file`]: https://docs.rs/mseq_tracks/latest/mseq_tracks/drum/fn.load_from_file.html
