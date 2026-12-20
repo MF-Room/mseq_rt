@@ -10,15 +10,12 @@ It holds objects, each under a name of up to 64 bytes. An object is any type tha
 
 ## Where objects come from
 
-In the template, the store is created at build time. `load/` reads the files of `res/` into
-objects, on your computer, and `cargo run` or `cargo load` writes them into the store. Each of them
-empties the store first, so the store only ever holds objects of the app that reads them.
+In the template, the store is created at build time. The chapter [Loading the store](load) shows
+how to load your objects into it, during the build. Each load empties the store first, so the store
+only ever holds objects of the app that reads them.
 
 What the app writes while it runs, such as a recorded pattern, goes at the next load, unless
 `cargo dump` keeps it.
-
-The chapter [Loading the store](load) shows how to load your objects into the store, during the
-build, and how `cargo dump` keeps what the app made.
 
 ## Reading and writing
 
