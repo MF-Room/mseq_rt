@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the guide's schematic from docs/loading.tex, and puts it into guide/tracks.md, in place of
+"""Makes the guide's schematic from docs/loading.tex, and puts it into guide/load.md, in place of
 the <svg> there. docs.rs serves no image file, so the SVG is written into the Markdown.
 
 Needs latex and dvisvgm. Usage, from the repository's root: `make guide_svg`.
@@ -13,15 +13,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TEX = ROOT / "docs" / "loading.tex"
-MD = ROOT / "guide" / "tracks.md"
+MD = ROOT / "guide" / "load.md"
 # What a screen reader says. No apostrophe: it is the attribute's quote.
 LABEL = (
-    "Step 1: res/, CSV and MIDI files. "
+    "Step 1: res/, your files. "
     "Steps 2 and 3 run during the build. "
-    "Step 2: reading the tracks, by your load/, with mseq_tracks. "
-    "Step 3: writing the tracks, by the template, into the store, on your computer or on the "
+    "Step 2: reading the files, by your load/, into objects. "
+    "Step 3: writing the objects, by the template, into the store, on your computer or on the "
     "board. "
-    "Step 4: the app reads the tracks and plays them."
+    "Step 4: the app reads the objects and uses them."
 )
 
 with tempfile.TemporaryDirectory() as tmp:

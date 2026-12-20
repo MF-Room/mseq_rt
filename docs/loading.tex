@@ -1,6 +1,6 @@
-% Schematic of how DeteTracks reach the app, shown in guide/tracks.md, its steps numbered as the
-% list next to it. `make guide_svg` makes loading.svg from this file, and puts it into
-% guide/tracks.md: edit this one, then run it.
+% Schematic of how your files reach the app, shown in guide/load.md, its steps numbered as the
+% list next to it. `make guide_svg` makes an SVG from this file, and puts it into guide/load.md:
+% edit this one, then run it.
 %
 % The style is the one of architecture.tex: Libertine and Inconsolata at 8 pt, square boxes,
 % straight arrows, green for the user code, orange for the store, neutral black!4 for the rest,
@@ -39,16 +39,16 @@
                     minimum size=3.6mm},
   ]
   \node[user, minimum width=2.3cm] (res) at (0,0.75)
-    {\textbf{\texttt{res/}}\\CSV and MIDI files};
+    {\textbf{\texttt{res/}}\\Your files};
   % Steps 2 and 3: your load/ reads, then the template writes
   \node[user, minimum width=3.4cm, minimum height=1.15cm] (load) at ([xshift=9mm]res.east)
-    {\textbf{Reading the tracks}\\Your \texttt{load/}, with\\\texttt{mseq\_tracks}};
+    {\textbf{Reading the files}\\Your \texttt{load/} reads\\them into objects};
   \node[rest, minimum width=3.4cm, minimum height=1.15cm] (write) at ([xshift=6mm]load.east)
-    {\textbf{Writing the tracks}\\The template puts\\them into the store};
+    {\textbf{Writing the objects}\\The template puts\\them into the store};
   \node[store, minimum height=1.15cm] (store) at ([xshift=9mm]write.east)
     {\textbf{Store}\\On your computer\\or on the board};
   \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at ([xshift=6mm]store.east)
-    {\textbf{App}\\Reads the tracks\\and plays them};
+    {\textbf{App}\\Reads the objects\\and uses them};
 
   % The frame of steps 2 and 3, run during the build
   \coordinate (frame bottom) at (0,0);

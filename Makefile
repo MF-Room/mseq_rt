@@ -56,7 +56,7 @@ test:
 	cargo test --all-features
 	cd demo && cargo test
 
-# The guide's schematic, docs/loading.tex, into guide/tracks.md as an SVG. Needs latex and dvisvgm.
+# The guide's schematic, docs/loading.tex, into guide/load.md as an SVG. Needs latex and dvisvgm.
 guide_svg:
 	python3 scripts/guide_svg.py
 
