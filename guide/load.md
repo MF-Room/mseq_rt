@@ -424,8 +424,6 @@ pub fn dump(stored: &mut Stored, res: &Path) -> Result<(), Box<dyn Error>> {
   change isn't saved.
 - **Before changing a type:** `cargo dump` reads the store with your current types. Run it before
   you change one.
-- **Other objects:** `stored.list()` gives the names of the objects, and `stored.read::<T>(name)`
-  one of them.
 
 The template's `tests/record.rs` tests both, with `Objects::write_sim` and `read_sim` in place of
 `cargo load` and `cargo dump`.
