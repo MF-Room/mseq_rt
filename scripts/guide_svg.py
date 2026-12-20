@@ -19,8 +19,8 @@ LABEL = (
     "Step 1: res/, CSV and MIDI files. "
     "Steps 2 and 3 are one command, cargo run or cargo load, on your computer. "
     "Step 2: load/, where mseq_tracks reads the files and DeteTrack::new builds your own. "
-    "Step 3: cargo run writes them into the store on your computer, cargo load into the store on "
-    "the board. "
+    "Step 3: the template writes them into the store, on your computer with cargo run, on the "
+    "board with cargo load. "
     "Step 4: the app reads the tracks and plays them."
 )
 

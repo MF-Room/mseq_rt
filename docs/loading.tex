@@ -3,8 +3,9 @@
 % guide/tracks.md: edit this one, then run it.
 %
 % The style is the one of architecture.tex: Libertine and Inconsolata at 8 pt, square boxes,
-% straight arrows, green for the user code, orange for the store, every connector black and
-% thicker than the box outlines. Box titles are in bold, code identifiers are in \texttt.
+% straight arrows, green for the user code, orange for the store, neutral black!4 for the rest,
+% every connector black and thicker than the box outlines. Box titles are in bold, code
+% identifiers are in \texttt.
 \documentclass[tikz,border=0pt]{standalone}
 \usepackage[T1]{fontenc}
 \usepackage[tt=false, type1=true]{libertine}
@@ -28,42 +29,55 @@
                     minimum height=0.8cm},
     user/.style  = {obj, fill=cG!20, draw=cG!70!black},
     store/.style = {obj, fill=cA!35, draw=cA!70!black, minimum width=2.6cm},
+    rest/.style  = {obj, fill=black!4},
     frame/.style = {draw=black!35, thin},
     ttl/.style   = {font=\small\itshape, anchor=south west, inner sep=1pt},
     lbl/.style   = {inner sep=1.5pt, align=center},
     ar/.style    = {line width=0.8pt, -latex},
-    % A step's number, on the box or the fork it names
+    % A step's number, on the box it names
     num/.style   = {circle, fill=black, text=white, font=\small\bfseries, inner sep=0pt,
                     minimum size=3.6mm},
   ]
-  \node[user, minimum width=2.3cm] (res) at (0,0.75)
+  % The rows: the stores on y = 1.5 and 0, the rest between them
+  \coordinate (top row) at (0,1.5);
+  \coordinate (mid row) at (0,0.75);
+  \coordinate (bottom row) at (0,0);
+
+  \node[user, minimum width=2.3cm] (res) at (mid row)
     {\textbf{\texttt{res/}}\\CSV and MIDI files};
+  % Steps 2 and 3: your load/ reads, then the template writes
   \node[user, minimum height=1.15cm] (load) at (3.1,0.75)
     {\textbf{\texttt{load/}}\\\texttt{mseq\_tracks} reads the files\\
      \texttt{DeteTrack::new} builds your own};
-  \node[store] (desk) at (10.5,1.5) {\textbf{Store}\\On your computer};
-  \node[store] (board) at (10.5,0) {\textbf{Store}\\On the board};
-  \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at (14.1,0.75)
+  \node[rest, minimum height=1.15cm] (write) at ([xshift=6mm]load.east)
+    {\textbf{The template}\\Writes the tracks\\into the store};
+  \coordinate (fork) at ([xshift=5mm]write.east);
+  \path (fork) ++(2.8,0) coordinate (stores);
+  \node[store] (desk) at (stores |- top row) {\textbf{Store}\\On your computer};
+  \node[store] (board) at (stores |- bottom row) {\textbf{Store}\\On the board};
+  \path (desk.east) ++(0.95,0) coordinate (apps);
+  \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at (apps |- mid row)
     {\textbf{App}\\Reads the tracks\\and plays them};
 
+  % The frame of the command that runs steps 2 and 3, from load/ to past the fork
+  \coordinate (frame bottom) at (0,-0.3);
+  \coordinate (frame top) at (0,1.8);
+  \coordinate (frame left) at ([xshift=-3mm]load.west);
+  \coordinate (frame right) at ([xshift=4mm]fork);
+  \draw[frame] (frame left |- frame bottom) rectangle (frame right |- frame top);
+  \node[ttl] at (frame left |- frame top)
+    {\texttt{cargo run} or \texttt{cargo load}, on your computer};
+
   \draw[ar] (res.east) -- (load.west);
-  % The template's commands, from the fork
-  \coordinate (fork) at ([xshift=5mm]load.east);
-  \draw[ar] (load.east) -- (fork) |- (desk.west) node[lbl, pos=0.75, above] {\texttt{cargo run}};
+  \draw[ar] (load.east) -- (write.west);
+  \draw[ar] (write.east) -- (fork) |- (desk.west) node[lbl, pos=0.75, above] {\texttt{cargo run}};
   \draw[ar] (fork) |- (board.west) node[lbl, pos=0.75, above] {\texttt{cargo load}};
   \draw[ar] (desk.east) -- ++(0.45,0) |- ([yshift=2mm]app.west);
-  % Steps 2 and 3: the frame of the command that runs them, from load/ to past the fork
-  \coordinate (bottom) at (0,-0.3);
-  \coordinate (top) at (0,1.8);
-  \coordinate (left) at ([xshift=-3mm]load.west);
-  \coordinate (right) at ([xshift=4mm]fork);
-  \draw[frame] (left |- bottom) rectangle (right |- top);
-  \node[ttl] at (left |- top) {\texttt{cargo run} or \texttt{cargo load}, on your computer};
   \draw[ar] (board.east) -- ++(0.45,0) |- ([yshift=-2mm]app.west);
 
   \node[num] at (res.north west) {1};
   \node[num] at (load.north west) {2};
-  \node[num] at (fork) {3};
+  \node[num] at (write.north west) {3};
   \node[num] at (app.north west) {4};
 \end{tikzpicture}
 \end{document}
