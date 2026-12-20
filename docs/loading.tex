@@ -50,13 +50,13 @@
   \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at ([xshift=6mm]store.east)
     {\textbf{App}\\Reads the tracks\\and plays them};
 
-  % The frame of steps 2 and 3, code run on your computer: yours, then the template's
+  % The frame of steps 2 and 3, run during the build
   \coordinate (frame bottom) at (0,0);
   \coordinate (frame top) at (0,1.65);
   \coordinate (frame left) at ([xshift=-3mm]load.west);
   \coordinate (frame right) at ([xshift=3mm]write.east);
   \draw[frame] (frame left |- frame bottom) rectangle (frame right |- frame top);
-  \node[ttl] at (frame left |- frame top) {Code run on your computer};
+  \node[ttl] at (frame left |- frame top) {During the build (run from \texttt{load/})};
 
   \draw[ar] (res.east) -- (load.west);
   \draw[ar] (load.east) -- (write.west);
