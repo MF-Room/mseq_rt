@@ -439,7 +439,8 @@ use core::fmt::Debug;
 use mseq_rt::mseq_core::{Context, DeteTrack, Instruction, Track};
 use mseq_rt::objshelf::{self, ObjShelf, backend::Backend};
 
-// Called from `new`.
+// Called from `new`. It reads the track `acid` from the store.
+// The chapter "The store" explains how the store works.
 fn read_acid<B: Backend>(store: &mut ObjShelf<B>) -> DeteTrack
 where
     B::Error: Debug,
