@@ -324,7 +324,8 @@ arguments.
    for `cargo run` and the one on the board for `cargo load`.
 4. The app reads the objects from the store, as [The store](store) shows.
 
-`objects.insert(name, value)` adds an object. `objects.add_files` adds one per file of a folder,
+`read` fills `objects`, an [`Objects`], with the objects that the template then writes into the
+store. `objects.insert(name, value)` adds one. `objects.add_files` adds one per file of a folder,
 named after the file.
 
 ### Example: patterns in TOML files
@@ -396,7 +397,8 @@ where the app ran:
 | On the board, with `cargo load` | `cargo dump` |
 | On your computer, with `cargo run` | `cargo dump --desktop` |
 
-Then it calls `dump`, which writes into `res/` what the app made:
+Then it calls `dump`. `dump` gets `stored`, a [`Stored`], the store as the app left it, and writes
+into `res/` what the app made:
 
 ```rust
 # use get_size2::GetSize;
