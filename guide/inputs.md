@@ -94,8 +94,6 @@ impl<B: Backend> App<B> for Controls {
 
 - **Releases:** many keyboards release a key with a `NoteOn` of velocity 0, not a `NoteOff`. If
   the app records or holds notes, treat both as a release.
-- **When it plays:** in master mode, the next step is already prepared when a message comes in, so
-  what the message changes plays from the step after. In slave mode, it plays from the next step.
 - **MIDI THRU** on the board copies MIDI IN 1 in hardware: the app doesn't need to pass on what
   comes in for it to reach another device.
 
