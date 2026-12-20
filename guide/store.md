@@ -16,7 +16,7 @@ In the template, the objects in the store are created at build time. The chapter
 The app can also create objects at runtime, such as its settings or a recorded pattern, with
 `objshelf::insert`. The next section shows how.
 
-## Reading and writing
+## Reading and writing from the app
 
 objshelf's functions take the store that each method of the app gets:
 
