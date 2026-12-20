@@ -56,7 +56,7 @@
   \coordinate (frame left) at ([xshift=-3mm]load.west);
   \coordinate (frame right) at ([xshift=3mm]write.east);
   \draw[frame] (frame left |- frame bottom) rectangle (frame right |- frame top);
-  \node[ttl] at (frame left |- frame top) {During the build (run from \texttt{load/})};
+  \node[ttl] at (frame left |- frame top) {During the build};
 
   \draw[ar] (res.east) -- (load.west);
   \draw[ar] (load.east) -- (write.west);
