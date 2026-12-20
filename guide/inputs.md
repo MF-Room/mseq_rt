@@ -1,15 +1,32 @@
 # Inputs
 
-`handle_input` is called for each MIDI message the app receives, between two steps, with the
-input it came from:
+`handle_input` is the method of the app called for each MIDI message it receives, between two
+steps:
+
+```rust
+# use mseq_rt::mseq_core::{Context, Instruction, MidiMessage};
+# use mseq_rt::objshelf::{ObjShelf, backend::Backend};
+# trait App<B: Backend> {
+fn handle_input(
+    &mut self,
+    input_id: usize,
+    input: MidiMessage,
+    context: &Context,
+    store: &mut ObjShelf<B>,
+) -> Vec<Instruction>;
+# }
+```
+
+`input_id` is the input the message came from:
 
 | `input_id` | On the board | On your computer, with the template |
 |---|---|---|
 | 0 | MIDI IN 1 | The port of `cargo run -- <out> <in>` |
 | 1 | MIDI IN 2 | In slave mode, `cargo run -- -s <out> <clock> <in>`: the in port, the clock port being 0 |
 
-The messages are [`MidiMessage`]s: `NoteOn`, `NoteOff`, `CC` (a knob or a button), `PC` and
-`PitchBend`, each with its channel.
+`input` is the message, a [`MidiMessage`]: `NoteOn`, `NoteOff`, `CC` (a knob or a button), `PC`
+or `PitchBend`, each with its channel. `context` can be read but not changed here. The instructions
+returned are sent right away, without waiting for the next step.
 
 ## Knobs, buttons and notes
 
@@ -78,9 +95,9 @@ Start.
 choices for the same inputs: `MSEQ_SEED=<seed> cargo run` on your computer, or
 `MSEQ_SEED=<seed> cargo load`, which builds it into the board's firmware.
 
-**API:** [`MidiMessage`], [`mode`], [`seed`], [`Conductor::handle_input`].
+**API:** [`MidiMessage`], [`mode`], [`seed`], [`App::handle_input`].
 
 [`MidiMessage`]: https://docs.rs/mseq_core/latest/mseq_core/enum.MidiMessage.html
 [`mode`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.mode.html
 [`seed`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.seed.html
-[`Conductor::handle_input`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Conductor.html#method.handle_input
+[`App::handle_input`]: https://docs.rs/mseq_rt/latest/mseq_rt/trait.App.html#method.handle_input
