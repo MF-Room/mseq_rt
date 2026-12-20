@@ -131,8 +131,8 @@ fn clock(step: u32) -> Sent {
     at(step, MidiMessage::Clock)
 }
 
-fn start(flash: &RamFlash, options: Options) -> Sim<Probe, RamBackend> {
-    Sim::new(flash.config(), options).unwrap()
+fn start(flash: &RamFlash, options: Options) -> Sim<Probe> {
+    Sim::boot(flash, options).unwrap()
 }
 
 fn slave() -> Options {
@@ -154,7 +154,7 @@ fn stored_count(flash: &RamFlash) -> Option<u32> {
 }
 
 /// The objects written on the flash, as the sim's store has it.
-fn objects_written(sim: &mut Sim<Probe, RamBackend>) -> usize {
+fn objects_written(sim: &mut Sim<Probe>) -> usize {
     objshelf::usage(sim.store()).objects
 }
 
@@ -351,7 +351,7 @@ impl<B: Backend> App<B> for Shows {
 
 #[test]
 fn the_screen_is_what_the_board_draws() {
-    let sim = Sim::<Shows, RamBackend>::new(RamFlash::new().config(), Options::default()).unwrap();
+    let sim = Sim::<Shows>::boot(&RamFlash::new(), Options::default()).unwrap();
     assert_eq!(
         sim.screen(),
         ["Caf??au lait", &"x".repeat(21), "3", "4", "5", "6"]

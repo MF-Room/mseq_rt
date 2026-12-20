@@ -110,10 +110,10 @@ RAM, which keeps what the app wrote for the next sim, as the board's flash keeps
 A bar takes microseconds.
 
 ```rust
-use mseq_rt::sim::{Options, RamBackend, RamFlash, Sim};
+use mseq_rt::sim::{Options, RamFlash, Sim};
 
 let flash = RamFlash::new();
-let mut sim = Sim::<MyApp, RamBackend>::new(flash.config(), Options::default())?;
+let mut sim = Sim::<MyApp>::boot(&flash, Options::default())?;
 sim.ticks(96);                          // a bar, in master mode
 sim.input(0, cc);                       // a message on MIDI IN 1, after step 95
 let sent = sim.take_sent();             // every message, with the step it went out on
