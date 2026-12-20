@@ -37,40 +37,59 @@ with the next clock, the other instructions as soon as `handle_input` returns.
 ## Knobs, buttons and notes
 
 ```rust
-use mseq_rt::mseq_core::{Instruction, MidiMessage};
+use mseq_rt::App;
+use mseq_rt::mseq_core::{Context, Instruction, MidiMessage};
+use mseq_rt::objshelf::{ObjShelf, backend::Backend};
 
-struct Controls {
+/// The number of patterns.
+const PATTERNS: usize = 8;
+
+pub struct Controls {
     pattern: usize,
-    patterns: usize,
     muted: bool,
 }
 
-impl Controls {
-    /// What the app does with a message, in its `handle_input`.
-    fn input(&mut self, message: MidiMessage) -> Vec<Instruction> {
-        match message {
-            // A knob, CC 20: its 0 to 127 picks one of the patterns.
+impl<B: Backend> App<B> for Controls {
+    fn new(_: &mut ObjShelf<B>) -> Self {
+        Controls { pattern: 0, muted: false }
+    }
+
+    fn init(&mut self, context: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> {
+        context.start();
+        vec![]
+    }
+
+    fn update(&mut self, _: &mut Context, _: &mut ObjShelf<B>) -> Vec<Instruction> {
+        // Plays the pattern `self.pattern`, unless `self.muted`.
+        vec![]
+    }
+
+    fn handle_input(
+        &mut self,
+        _input_id: usize,
+        input: MidiMessage,
+        _context: &Context,
+        _store: &mut ObjShelf<B>,
+    ) -> Vec<Instruction> {
+        match input {
+            // A knob, CC 20. Its 0 to 127 picks one of the patterns.
             MidiMessage::CC { controller: 20, value, .. } => {
-                self.pattern = usize::from(value) * self.patterns / 128;
+                self.pattern = usize::from(value) * PATTERNS / 128;
                 vec![]
             }
-            // A button, CC 21: 127 when pressed, 0 when released.
+            // A button, CC 21. 127 when pressed, 0 when released.
             MidiMessage::CC { controller: 21, value, .. } if value > 0 => {
                 self.muted = !self.muted;
                 vec![]
             }
             // The notes you play go out as they came in.
             MidiMessage::NoteOn { .. } | MidiMessage::NoteOff { .. } => {
-                vec![Instruction::MidiMessage { midi_message: message }]
+                vec![Instruction::MidiMessage { midi_message: input }]
             }
             _ => vec![],
         }
     }
 }
-
-let mut controls = Controls { pattern: 0, patterns: 8, muted: false };
-controls.input(MidiMessage::CC { channel: 1, controller: 20, value: 127 });
-assert_eq!(controls.pattern, 7);
 ```
 
 - **Releases:** many keyboards release a key with a `NoteOn` of velocity 0, not a `NoteOff`. If
