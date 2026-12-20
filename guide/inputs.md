@@ -109,8 +109,8 @@ impl<B: Backend> App<B> for Controls {
   `context_changed` is called instead, to tell the app.
 
 On the board, switch SW3 picks the mode, read at boot: MST or SLV. On your computer, `-s` does.
-`context.start()` in `init` is right for both: in slave mode, the app then waits for the master's
-Start.
+Call `context.start()` in `init` in both modes. In master mode, the app starts playing right away.
+In slave mode, it waits for the master's Start.
 
 ## Random choices
 
