@@ -13,6 +13,9 @@ It holds objects, each under a name of up to 64 bytes. An object is any type tha
 In the template, the objects in the store are created at build time. The chapter
 [Loading the store](load) shows how to load yours into the store, during the build.
 
+The app can also create objects at runtime, such as its settings or a recorded pattern, with
+`objshelf::insert`. The next section shows how.
+
 ## Reading and writing
 
 objshelf's functions take the store that each method of the app gets:
