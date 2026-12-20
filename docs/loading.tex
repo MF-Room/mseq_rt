@@ -20,7 +20,7 @@
 \definecolor{cG}{HTML}{009E73}  % user code: Okabe-Ito bluish green
 \definecolor{cA}{HTML}{E69F00}  % the store: Okabe-Ito orange
 % Coordinates in cm, y pointing up. The two stores are on rows y = 1.5 and 0, the rest on the row
-% between them.
+% between them. Steps 2 and 3 are one command, so they share a frame.
 \begin{tikzpicture}[
     x=1cm, y=1cm, font=\small,
     % Boxes are placed by the middle of their left edge, so lines along a row stay straight
@@ -28,6 +28,8 @@
                     minimum height=0.8cm},
     user/.style  = {obj, fill=cG!20, draw=cG!70!black},
     store/.style = {obj, fill=cA!35, draw=cA!70!black, minimum width=2.6cm},
+    frame/.style = {draw=black!35, thin},
+    ttl/.style   = {font=\small\itshape, anchor=south west, inner sep=1pt},
     lbl/.style   = {inner sep=1.5pt, align=center},
     ar/.style    = {line width=0.8pt, -latex},
     % A step's number, on the box or the fork it names
@@ -37,11 +39,11 @@
   \node[user, minimum width=2.3cm] (res) at (0,0.75)
     {\textbf{\texttt{res/}}\\CSV and MIDI files};
   \node[user, minimum height=1.15cm] (load) at (3.1,0.75)
-    {\textbf{\texttt{load/}}, on your computer\\\texttt{mseq\_tracks} reads the files\\
+    {\textbf{\texttt{load/}}\\\texttt{mseq\_tracks} reads the files\\
      \texttt{DeteTrack::new} builds your own};
-  \node[store] (desk) at (10.1,1.5) {\textbf{Store}\\On your computer};
-  \node[store] (board) at (10.1,0) {\textbf{Store}\\On the board};
-  \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at (13.7,0.75)
+  \node[store] (desk) at (10.5,1.5) {\textbf{Store}\\On your computer};
+  \node[store] (board) at (10.5,0) {\textbf{Store}\\On the board};
+  \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at (14.1,0.75)
     {\textbf{App}\\Reads the tracks\\and plays them};
 
   \draw[ar] (res.east) -- (load.west);
@@ -50,6 +52,13 @@
   \draw[ar] (load.east) -- (fork) |- (desk.west) node[lbl, pos=0.75, above] {\texttt{cargo run}};
   \draw[ar] (fork) |- (board.west) node[lbl, pos=0.75, above] {\texttt{cargo load}};
   \draw[ar] (desk.east) -- ++(0.45,0) |- ([yshift=2mm]app.west);
+  % Steps 2 and 3: the frame of the command that runs them, from load/ to past the fork
+  \coordinate (bottom) at (0,-0.3);
+  \coordinate (top) at (0,1.8);
+  \coordinate (left) at ([xshift=-3mm]load.west);
+  \coordinate (right) at ([xshift=4mm]fork);
+  \draw[frame] (left |- bottom) rectangle (right |- top);
+  \node[ttl] at (left |- top) {\texttt{cargo run} or \texttt{cargo load}, on your computer};
   \draw[ar] (board.east) -- ++(0.45,0) |- ([yshift=-2mm]app.west);
 
   \node[num] at (res.north west) {1};

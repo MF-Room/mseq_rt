@@ -17,8 +17,8 @@ MD = ROOT / "guide" / "tracks.md"
 # What a screen reader says. No apostrophe: it is the attribute's quote.
 LABEL = (
     "Step 1: res/, CSV and MIDI files. "
-    "Step 2: load/, on your computer, where mseq_tracks reads the files and DeteTrack::new builds "
-    "your own. "
+    "Steps 2 and 3 are one command, cargo run or cargo load, on your computer. "
+    "Step 2: load/, where mseq_tracks reads the files and DeteTrack::new builds your own. "
     "Step 3: cargo run writes them into the store on your computer, cargo load into the store on "
     "the board. "
     "Step 4: the app reads the tracks and plays them."
