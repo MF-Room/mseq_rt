@@ -28,8 +28,11 @@ On your computer, `<in>` and `<clock>` are MIDI ports, given by their numbers to
 alone lists the ports and asks for them. The section "Master and slave" below explains slave mode.
 
 `input` is the message, a [`MidiMessage`]: `NoteOn`, `NoteOff`, `CC` (a knob or a button), `PC`
-or `PitchBend`, each with its channel. `context` can be read but not changed here. The instructions
-returned are sent right away, without waiting for the next step.
+or `PitchBend`, each with its channel. `context` can be read but not changed here.
+
+Like `update`, `handle_input` returns instructions. `PlayNote`, `StartNote` and `StopNote` go out
+with the next clock, the other instructions as soon as `handle_input` returns.
+[Time and notes](time) lists them all.
 
 ## Knobs, buttons and notes
 
