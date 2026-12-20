@@ -38,6 +38,8 @@ impl Track for Wander {
 }
 ```
 
+`Wander` needs the [rand] crate without std: `rand = { version = "0.10", default-features = false }`.
+
 The app keeps a `Wander`, and plays it from `update` with
 `self.wander.play_step(context.get_step())`. `mseq_rt::seed()` is new on each run, and
 `MSEQ_SEED` plays a run again (see [The screen and the log](screen)).
