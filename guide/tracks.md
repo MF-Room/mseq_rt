@@ -387,7 +387,7 @@ In the template, these tracks reach the app in four steps:
 
 1. You write the tracks as files in `res/`, CSV files or MIDI files.
 2. `cargo run` or `cargo load` starts `load/`, on your computer. It reads the files with
-   mseq_tracks.
+   mseq_tracks (see [Loading the store](load)).
 3. The template then writes them into the store, the one on your computer for `cargo run` and the
    one on the board for `cargo load`.
 4. The app reads the tracks from the store, and plays them (see [The store](store)).
@@ -439,8 +439,8 @@ use core::fmt::Debug;
 use mseq_rt::mseq_core::{Context, DeteTrack, Instruction, Track};
 use mseq_rt::objshelf::{self, ObjShelf, backend::Backend};
 
-// Called from `new`. It reads the track `acid` from the store.
-// The chapter "The store" explains how the store works.
+// Called from `new`. It reads the track `acid` from the store,
+// as the chapter "The store" shows.
 fn read_acid<B: Backend>(store: &mut ObjShelf<B>) -> DeteTrack
 where
     B::Error: Debug,

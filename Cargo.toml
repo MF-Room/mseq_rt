@@ -60,12 +60,13 @@ micromath = "2.2.0"
 # The version the HAL's RNG implements.
 rand_core = "0.9.3"
 
-# The guide's examples: an app's own stored types, its random choices, and `load/`'s tracks.
+# The guide's examples: an app's own stored types, its random choices, and what `load/` reads.
 [dev-dependencies]
 get-size2 = { version = "0.11.1", features = ["derive"] }
 mseq_tracks = "4.0.0"
 rand = { version = "0.10.5", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
+toml = "1.2.3"
 
 [features]
 # `cargo run`, `cargo load` and `cargo dump` for an app made from mseq_app_template, on the

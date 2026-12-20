@@ -15,8 +15,8 @@ In the template, the store is filled from your computer: `load/` reads the files
 objects, and `cargo run` or `cargo load` writes them into the store. Each of them empties the store
 first, so the store only ever holds objects of the app that reads them.
 
-What the app writes while it runs, such as a recorded pattern, goes at the next load. `cargo dump`
-copies it into `res/` first, as a file like the others: see the template's README.
+What the app writes while it runs, such as a recorded pattern, goes at the next load, unless
+`cargo dump` keeps it. [Loading the store](load) shows both.
 
 ## Reading and writing
 
