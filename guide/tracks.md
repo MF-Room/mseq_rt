@@ -39,7 +39,8 @@ fn play_bass(bass: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
 
 ## Loading ready-made `DeteTrack`s from files into the store
 
-[mseq_tracks] already builds several kinds of `DeteTrack`, one per module:
+[mseq_tracks] already builds several kinds of `DeteTrack`, one per module. Each module can load its
+kind from a file, with its `load_from_file`:
 
 | Module | Builds a `DeteTrack` from |
 |---|---|
