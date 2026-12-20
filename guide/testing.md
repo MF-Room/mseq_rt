@@ -100,8 +100,10 @@ assert_eq!(notes(sim.take_sent()), [(0, 40)]);
 sim.finish().unwrap();
 ```
 
-In the template, write tests like this one in `tests/`: `tests/record.rs` tests the example app,
-with the objects of `res/` in the store, as `cargo load` writes them.
+In the template, put your tests in the `tests/` folder, in as many files as you like. For example,
+`tests/record.rs` tests the template's app with the objects of `res/` in the store. It writes them
+into the flash with `Objects::write_sim`, as `cargo load` writes them into the board's, then boots
+the app on that flash.
 
 ## What else to test
 
