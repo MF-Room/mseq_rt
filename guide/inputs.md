@@ -25,7 +25,7 @@ fn handle_input(
 
 On your computer, `<in>` and `<clock>` are MIDI ports, given by their numbers to
 `cargo run -- <out> <in>`, or to `cargo run -- -s <out> <clock> <in>` in slave mode. `cargo run`
-alone lists the ports and asks for them. Master and slave, below, explains slave mode.
+alone lists the ports and asks for them. The section "Master and slave" below explains slave mode.
 
 `input` is the message, a [`MidiMessage`]: `NoteOn`, `NoteOff`, `CC` (a knob or a button), `PC`
 or `PitchBend`, each with its channel. `context` can be read but not changed here. The instructions
