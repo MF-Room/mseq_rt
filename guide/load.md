@@ -3,7 +3,8 @@
 `load/` fills the store from your files. You write it, as you write the app, but it runs on your
 computer only. So it can use std and any crate, and none of it goes into the firmware.
 
-The template calls its two functions, in `load/mod.rs`. Keep their names and arguments.
+`load/mod.rs` has two functions, `read` and `dump`, which the template calls. Keep their names and
+arguments.
 
 | Function | Called by | What it does |
 |---|---|---|
