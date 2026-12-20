@@ -9,6 +9,9 @@ pub mod app {}
 #[doc = include_str!("../guide/time.md")]
 pub mod time {}
 
+#[doc = include_str!("../guide/inputs.md")]
+pub mod inputs {}
+
 #[doc = include_str!("../guide/store.md")]
 pub mod store {}
 
@@ -17,9 +20,6 @@ pub mod load {}
 
 #[doc = include_str!("../guide/tracks.md")]
 pub mod tracks {}
-
-#[doc = include_str!("../guide/inputs.md")]
-pub mod inputs {}
 
 #[doc = include_str!("../guide/screen.md")]
 pub mod screen {}
