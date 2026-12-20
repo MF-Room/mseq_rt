@@ -381,7 +381,8 @@ After `cargo run` or `cargo load`, the store holds two objects:
 The app reads them back as [The store](store) shows, for example with
 `objshelf::get::<Pattern, B>(store, "patterns/bass")`.
 
-The closure gets the file's path and its name, so a file can be in any format, read with any
+In `read`, the closure given to `objects.add_files` is called for each file, with its path and its
+name. It reads the file and returns the object. So a file can be in any format, read with any
 crate. [Tracks](tracks) reads tracks from CSV and MIDI files the same way.
 
 ## Keeping what the app made
