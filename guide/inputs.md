@@ -71,8 +71,16 @@ On the board, switch SW3 picks the mode, read at boot: MST or SLV. On your compu
 `context.start()` in `init` is right for both: in slave mode, the app then waits for the master's
 Start.
 
-**API:** [`MidiMessage`], [`mode`], [`Conductor::handle_input`].
+## Random choices
+
+`mseq_rt::seed()` gives a random number, new on each run, to seed your app's random generator, as
+`Wander` does in [Tracks](tracks). The log shows it at startup. To play a run again, with the same
+choices for the same inputs: `MSEQ_SEED=<seed> cargo run` on your computer, or
+`MSEQ_SEED=<seed> cargo load`, which builds it into the board's firmware.
+
+**API:** [`MidiMessage`], [`mode`], [`seed`], [`Conductor::handle_input`].
 
 [`MidiMessage`]: https://docs.rs/mseq_core/latest/mseq_core/enum.MidiMessage.html
 [`mode`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.mode.html
+[`seed`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.seed.html
 [`Conductor::handle_input`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Conductor.html#method.handle_input
