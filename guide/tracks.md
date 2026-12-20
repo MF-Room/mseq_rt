@@ -37,7 +37,7 @@ fn play_bass(bass: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
 - **Your own track:** implement `Track` on your own type, with its own `play_step`, and call it from
   `update` as above.
 
-## Ready-made `DeteTrack`s
+## Loading ready-made `DeteTrack`s
 
 [mseq_tracks] already builds several kinds of `DeteTrack`, one per module:
 
@@ -349,13 +349,21 @@ In the template, these tracks reach the app in four steps:
 
 1. You write the tracks as files in `res/`, CSV files or MIDI files.
 2. `cargo run` or `cargo load` starts `load/`, on your computer. It reads the files with
-   mseq_tracks. It can also build your own `DeteTrack`s with `DeteTrack::new`, in code or from your
-   own files, and add each with `objects.insert(name, track)`.
+   mseq_tracks.
 3. `cargo run` then writes them into the store on your computer, and `cargo load` into the store on
    the board.
 4. The app reads the tracks from the store, and plays them (see [The store](store)).
 
 The template's example does this with the acid lines of `res/acid/`.
+
+## Creating your own `DeteTrack`s
+
+`DeteTrack::new` builds a `DeteTrack` from its length, its notes and its MIDI channel, as `bass()`
+does above. The app can call it itself, in code.
+
+To build tracks from files in a format of your own, do it in `load/`, at step 2 of the schematic.
+`load/` runs on your computer, so it can read any file and use any crate. Add each track with
+`objects.insert(name, track)`. Steps 3 and 4 then take them to the app, as they do the ready-made ones.
 
 **API:** [`DeteTrack`], [`Track`], [mseq_tracks], [`Objects::insert`].
 
