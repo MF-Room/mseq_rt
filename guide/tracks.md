@@ -1,43 +1,54 @@
 # Tracks
 
 A track is anything that implements mseq_core's [`Track`] trait. On each step, its `play_step`
-returns the instructions of that step. So a track can play anything, such as a random walk or a
-Euclidean rhythm.
-
-The most common track is a deterministic one, a fixed loop of notes, and mseq_core has one ready,
-[`DeteTrack`]. You give it its length, its notes and its MIDI channel, and it plays them in a loop.
+returns the instructions of that step. So a track can play anything, such as a melody chosen at
+random:
 
 ```rust
-use mseq_rt::mseq_core::{
-    Context, DeteTrack, Instruction, MidiNote, Note, TICKS_PER_BEAT, Track,
-};
+use mseq_rt::mseq_core::{Instruction, MidiNote, TICKS_PER_BEAT, Track};
 
-// A bar of bass on channel 2: C on each beat, and a D-sharp on the last sixteenth note.
-fn bass() -> DeteTrack {
-    let beat = TICKS_PER_BEAT;
-    // Each note is (note, the step it starts on, its length in steps).
-    let notes = vec![
-        (MidiNote::new(Note::C, 2, 100), 0, beat / 2),
-        (MidiNote::new(Note::C, 2, 100), beat, beat / 2),
-        (MidiNote::new(Note::C, 2, 100), 2 * beat, beat / 2),
-        (MidiNote::new(Note::C, 2, 100), 3 * beat, beat / 2),
-        (MidiNote::new(Note::DS, 2, 110), 4 * beat - beat / 4, beat / 4),
-    ];
-    DeteTrack::new(4 * beat, notes, Note::C, 2, "bass")
+/// On each eighth note, a note of the C minor pentatonic scale, at random.
+pub struct Wander {
+    /// The state of its random generator.
+    state: u64,
 }
 
-// Called from `update`. The track loops, so the bar plays again and again.
-fn play_bass(bass: &mut DeteTrack, context: &Context) -> Vec<Instruction> {
-    bass.play_step(context.get_step())
+impl Wander {
+    pub fn new() -> Self {
+        // Seeded by mseq_rt, never with 0, on which the generator would stay.
+        Wander { state: mseq_rt::seed() | 1 }
+    }
+}
+
+impl Track for Wander {
+    fn play_step(&mut self, step: u32) -> Vec<Instruction> {
+        let eighth = TICKS_PER_BEAT / 2;
+        if step % eighth != 0 {
+            return vec![];
+        }
+        // The next random number, by xorshift.
+        self.state ^= self.state << 13;
+        self.state ^= self.state >> 7;
+        self.state ^= self.state << 17;
+        // C, E-flat, F, G and B-flat, from middle C.
+        let scale = [60, 63, 65, 67, 70];
+        let note = scale[(self.state % 5) as usize];
+        vec![Instruction::PlayNote {
+            midi_note: MidiNote::from_midi_value(note, 100),
+            len: eighth,
+            channel_id: 1,
+        }]
+    }
 }
 ```
 
-- **Transpose:** `bass.transpose(Some(Note::F))` moves the track from its root, `Note::C` above, to
-  F. `transpose(None)` takes it back.
-- **Your own track:** implement `Track` on your own type, with its own `play_step`, and call it from
-  `update` as above.
+The app keeps a `Wander`, and plays it from `update` with
+`self.wander.play_step(context.get_step())`. `mseq_rt::seed()` is new on each run, and
+`MSEQ_SEED` plays a run again (see [The screen and the log](screen)).
 
 ## Loading ready-made `DeteTrack`s from files into the store
+
+The most common track is a fixed loop of notes, and mseq_core has one ready, [`DeteTrack`].
 
 [mseq_tracks] already builds several kinds of `DeteTrack`, one per module. Each module can load its
 kind from a file, with its `load_from_file`:
@@ -381,18 +392,142 @@ In the template, these tracks reach the app in four steps:
 
 The template's example does this with the acid lines of `res/acid/`.
 
+### Example: a drum grid
+
+**Step 1**, `res/drums.csv`: a column per drum, a row per sixteenth note, and in each cell the
+velocity of the hit, 0 for none.
+
+```text
+# A blank cell ends its drum's loop. The kick loops every 4 rows, the snare every 8 and the hi-hat
+# every 2.
+kick, snare, closed
+ 110,     0,     90
+   0,     0,     40
+   0,     0,
+   0,     0,
+    ,   100,
+    ,     0,
+    ,     0,
+    ,     0,
+```
+
+**Step 2**, in `load/`: `drum::load_from_file` gives a track per drum, named after it, and `read`
+adds each one as `drums/kick`, `drums/snare` and `drums/closed`.
+
+```rust
+use std::error::Error;
+use std::path::Path;
+
+use mseq_rt::mseq_core::Track;
+use mseq_rt::project::Objects;
+use mseq_tracks::{Rate, drum};
+
+pub fn read(res: &Path, objects: &mut Objects) -> Result<(), Box<dyn Error>> {
+    // The MIDI note of each drum, those of a General MIDI kit.
+    let kit = [("kick", 36), ("snare", 38), ("closed", 42)];
+    // On channel 10, the drums' channel in General MIDI.
+    for track in drum::load_from_file(res.join("drums.csv"), &kit, Rate::Sixteenth, 10)? {
+        objects.insert(format!("drums/{}", track.get_name()), track)?;
+    }
+    Ok(())
+}
+```
+
+Step 3 is the template's, with nothing to write.
+
+**Step 4**, in the app: `read_drums` reads the tracks back in `new`, and `play_drums` plays them
+all in `update`.
+
+```rust
+use core::fmt::Debug;
+
+use mseq_rt::mseq_core::{Context, DeteTrack, Instruction, Track};
+use mseq_rt::objshelf::{self, ObjShelf, backend::Backend};
+
+// Called from `new`: the tracks of `drums/`.
+fn read_drums<B: Backend>(store: &mut ObjShelf<B>) -> Vec<DeteTrack>
+where
+    B::Error: Debug,
+{
+    let mut drums = Vec::new();
+    for name in objshelf::list(store) {
+        if name.starts_with("drums/") {
+            let drum = objshelf::get::<DeteTrack, B>(store, &name)
+                .and_then(|handle| objshelf::with(store, &handle, DeteTrack::clone))
+                .expect("a DeteTrack")
+                .expect("never busy in `new`");
+            drums.push(drum);
+        }
+    }
+    drums
+}
+
+// Called from `update`.
+fn play_drums(drums: &mut [DeteTrack], context: &Context) -> Vec<Instruction> {
+    drums.iter_mut().flat_map(|drum| drum.play_step(context.get_step())).collect()
+}
+```
+
 ## Creating your own `DeteTrack`s
 
-`DeteTrack::new` builds a `DeteTrack` from its length, its notes and its MIDI channel, as `bass()`
-does above. The app can call it itself, in code.
+`DeteTrack::new` builds a `DeteTrack` from its length, its notes and its MIDI channel. To build
+tracks from files in a format of your own, do it in `load/`, at step 2 of the schematic. `load/`
+runs on your computer, so it can read any file and use any crate.
 
-To build tracks from files in a format of your own, do it in `load/`, at step 2 of the schematic.
-`load/` runs on your computer, so it can read any file and use any crate. Add each track with
-`objects.insert(name, track)`. Steps 3 and 4 then take them to the app, as they do the ready-made ones.
+### Example: a bass line in a format of your own
 
-**API:** [`DeteTrack`], [`Track`], [mseq_tracks], [`Objects::insert`].
+`res/bass.txt` gives a MIDI note number for each sixteenth note, or `.` for a rest:
 
-[`DeteTrack`]: https://docs.rs/mseq_core/latest/mseq_core/struct.DeteTrack.html
+```text
+36 . 48 . 43 . . 36 . 36 48 . 46 . 43 .
+```
+
+In `load/`, `bass` reads it, and `read` adds it as `bass`:
+
+```rust
+use std::error::Error;
+use std::fs;
+use std::path::Path;
+
+use mseq_rt::mseq_core::{DeteTrack, MidiNote, Note, TICKS_PER_BEAT};
+use mseq_rt::project::Objects;
+
+pub fn read(res: &Path, objects: &mut Objects) -> Result<(), Box<dyn Error>> {
+    objects.insert("bass", bass(res)?)?;
+    Ok(())
+}
+
+// A bar of sixteenth notes, on channel 2.
+fn bass(res: &Path) -> Result<DeteTrack, Box<dyn Error>> {
+    let sixteenth = TICKS_PER_BEAT / 4;
+    let text = fs::read_to_string(res.join("bass.txt"))?;
+    let cells: Vec<&str> = text.split_whitespace().collect();
+    let mut notes = Vec::new();
+    for (step, cell) in (0..).zip(&cells) {
+        if *cell != "." {
+            // Each note is (the note, the step it starts on, its length in steps).
+            let note = MidiNote::from_midi_value(cell.parse()?, 100);
+            notes.push((note, step * sixteenth, sixteenth));
+        }
+    }
+    let len = cells.len() as u32 * sixteenth;
+    Ok(DeteTrack::new(len, notes, Note::C, 2, "bass"))
+}
+```
+
+The app then reads `bass` from the store as it reads the drums. It can also call `DeteTrack::new`
+itself, in code.
+
+- **Transpose:** `bass.transpose(Some(Note::F))` moves a `DeteTrack` from its root, `Note::C` above,
+  to F. `transpose(None)` takes it back.
+
+**API:** [`Track`], [`seed`], [`DeteTrack`], [mseq_tracks], [`drum::load_from_file`],
+[`Objects::insert`], [objshelf].
+
 [`Track`]: https://docs.rs/mseq_core/latest/mseq_core/trait.Track.html
+[`seed`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.seed.html
+[`DeteTrack`]: https://docs.rs/mseq_core/latest/mseq_core/struct.DeteTrack.html
 [mseq_tracks]: https://docs.rs/mseq_tracks
+[`drum::load_from_file`]: https://docs.rs/mseq_tracks/latest/mseq_tracks/drum/fn.load_from_file.html
 [`Objects::insert`]: https://docs.rs/mseq_rt/latest/mseq_rt/project/struct.Objects.html#method.insert
+[objshelf]: https://docs.rs/objshelf

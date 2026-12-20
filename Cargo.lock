@@ -1297,6 +1297,7 @@ dependencies = [
  "mseq_core",
  "mseq_drivers",
  "mseq_link",
+ "mseq_tracks",
  "objshelf",
  "rand_core 0.9.5",
  "rtic",

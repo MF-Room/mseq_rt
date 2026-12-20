@@ -60,9 +60,10 @@ micromath = "2.2.0"
 # The version the HAL's RNG implements.
 rand_core = "0.9.3"
 
-# The guide's examples: an app's own stored types.
+# The guide's examples: an app's own stored types, and `load/`'s tracks.
 [dev-dependencies]
 get-size2 = { version = "0.11.1", features = ["derive"] }
+mseq_tracks = "4.0.0"
 serde = { version = "1.0.229", features = ["derive"] }
 
 [features]
