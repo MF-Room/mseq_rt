@@ -325,14 +325,26 @@ arguments.
 4. The app reads the objects from the store, as [The store](store) shows.
 
 `objects.insert(name, value)` adds an object. `objects.add_files` adds one per file of a folder,
-named after the file. Here each file of `res/patterns/`, such as `bass.toml`, is a pattern:
+named after the file.
+
+### Example: patterns in TOML files
+
+This example loads two patterns. Each part of it is in its own file of the template:
+
+| File | What it holds |
+|---|---|
+| `res/patterns/bass.toml` | The first pattern |
+| `res/patterns/lead.toml` | The second pattern |
+| `app/lib.rs` | The app, and its type `Pattern` |
+| `load/mod.rs` | `read`, which reads the two files as `Pattern`s |
+
+`bass.toml` holds a MIDI note per sixteenth note, 0 for a rest:
 
 ```toml
 notes = [36, 0, 48, 0, 43, 0, 0, 0]
 ```
 
-The patterns' type is the app's, in `app/`, since the app reads them back as that type. `read`
-uses it too:
+`Pattern` is in `app/`, since the app reads the patterns back as that type. `read` uses it too:
 
 ```rust
 use std::error::Error;
@@ -343,13 +355,13 @@ use get_size2::GetSize;
 use mseq_rt::project::Objects;
 use serde::{Deserialize, Serialize};
 
-/// In `app/`: a MIDI note per sixteenth note, 0 for a rest.
+/// In `app/lib.rs`. A MIDI note per sixteenth note, 0 for a rest.
 #[derive(Clone, Serialize, Deserialize, GetSize)]
 pub struct Pattern {
     pub notes: Vec<u8>,
 }
 
-/// In `load/`.
+/// In `load/mod.rs`.
 pub fn read(res: &Path, objects: &mut Objects) -> Result<(), Box<dyn Error>> {
     // res/patterns/bass.toml is stored as patterns/bass, and so on.
     objects.add_files(&res.join("patterns"), "toml", "patterns/", |path, _name| {
@@ -358,6 +370,16 @@ pub fn read(res: &Path, objects: &mut Objects) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 ```
+
+After `cargo run` or `cargo load`, the store holds two objects:
+
+| Name | Type | From |
+|---|---|---|
+| `patterns/bass` | `Pattern` | `res/patterns/bass.toml` |
+| `patterns/lead` | `Pattern` | `res/patterns/lead.toml` |
+
+The app reads them back as [The store](store) shows, for example with
+`objshelf::get::<Pattern, B>(store, "patterns/bass")`.
 
 The closure gets the file's path and its name, so a file can be in any format, read with any
 crate. [Tracks](tracks) reads tracks from CSV files the same way.
@@ -380,7 +402,7 @@ use std::path::Path;
 
 use mseq_rt::project::Stored;
 
-/// In `load/`.
+/// In `load/mod.rs`.
 pub fn dump(stored: &mut Stored, res: &Path) -> Result<(), Box<dyn Error>> {
     // patterns/rec1 is written as res/patterns/rec1.toml, which `read` reads at the next load.
     stored.write_new_files("patterns/", &res.join("patterns"), "toml", |pattern: &Pattern| {
