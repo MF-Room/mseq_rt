@@ -11,18 +11,20 @@
 //!
 //! | Function | Pins | Peripheral |
 //! |---|---|---|
-//! | MIDI IN 1 (clock source in slave mode) | PB3 | USART1 RX |
-//! | MIDI IN 2 | PA3 | USART2 RX |
+//! | MIDI IN, input 0 | PB3 | USART1 RX |
+//! | MIDI SYNC, input 1 | PA3 | USART2 RX |
+//! | USB MIDI, input 2: USB-C host port USB2, from the v1.1 board | PA11 D-, PA12 D+, PB9 power on, PB5 power fault, PB8 device plugged in, PA5 LED | OTG_FS |
 //! | MIDI OUT | PA15 | USART1 TX |
-//! | MIDI THRU | | Copies MIDI IN 1 in hardware |
+//! | MIDI THRU | | Copies MIDI IN in hardware |
 //! | Master/slave switch (SW3) | PA1 | MST pulls it low, SLV high |
 //! | NOR flash (W25Q16JV, 2 MiB), the store | PB13 SCK, PB14 MISO, PB15 MOSI, PB12 CS | SPI2 |
 //! | FRAM (MB85RS256B), unused | PB10 CS, pulled up | SPI2 |
 //! | Screen (SSD1309 OLED, 128 × 64, header J1) | PB6 SCL, PB7 SDA | I2C1, 400 kHz, pulled up on the module |
 //! | USB-C serial (CP2102N), to flash through the bootloader | PA9 TX, PA10 RX | USART1 |
 //!
-//! Clocks: the 25 MHz HSE crystal makes the 96 MHz system clock (and the 48 MHz of the RNG), and
-//! the 32.768 kHz LSE crystal drives the RTC, the sequencer's time base. TIM5 times the log.
+//! Clocks: the 25 MHz HSE crystal makes the 96 MHz system clock (and the 48 MHz of the RNG and of
+//! USB), and the 32.768 kHz LSE crystal drives the RTC, the sequencer's time base. TIM5 times the
+//! log and embassy's USB host.
 //!
 //! ## Boot
 //!
@@ -36,15 +38,17 @@
 //!
 //! | Task | Priority | Kind | Description |
 //! |---|---|---|---|
-//! | `midi1` | 4 | USART1 | MIDI IN 1: parses the bytes into messages and queues them. MIDI OUT: hands USART1 the queued bytes |
-//! | `midi2` | 4 | USART2 | MIDI IN 2: parses the bytes into messages and queues them |
+//! | `midi1` | 4 | USART1 | MIDI IN: parses the bytes into messages and queues them. MIDI OUT: hands USART1 the queued bytes |
+//! | `midi2` | 4 | USART2 | MIDI SYNC: parses the bytes into messages and queues them |
 //! | `master_clock` | 3 | RTC_WKUP | Master mode: ticks the sequencer |
-//! | `slave_transport` | 3 | async | Slave mode: applies MIDI IN 1's transport, ticks on its Clock, measures its BPM, and clears it 500 ms after its last Clock |
-//! | `handle_input` | 2 | async | Hands the app the channel messages of both inputs |
+//! | `slave_transport` | 3 | async | Slave mode: picks the clock source, applies its transport, ticks on its Clock, measures its BPM, and clears it 500 ms after its last Clock |
+//! | `usb_interrupt` | 3 | OTG_FS | USB MIDI: embassy's OTG_FS driver |
+//! | `handle_input` | 2 | async | Hands the app the channel messages of the inputs |
+//! | `usb_midi` | 2 | async | USB MIDI: enumerates the device, parses its packets into messages and queues them, and flashes its LED |
+//! | `clock` | 2 | TIM5 | Counts the overflows of the logs' clock, every 71.6 minutes, and wakes embassy-time's timers |
 //! | `flush` | 1 | DMA1_STREAM1 | Writes the store's changes to the NOR flash. A spare interrupt: no DMA is used |
 //! | `screen` | 1 | async | Draws the app's screen text when it changes, and sends the OLED the bytes that changed |
 //! | `report_losses` | 1 | async | Logs what the MIDI inputs lost (bad bytes, dropped messages), once a second at most |
-//! | `uptime_overflow` | 1 | TIM5 | Counts the overflows of the logs' clock, every 71.6 minutes |
 //! | `shutdown` | 1 | async | Once the app quit: flushes the store, lets MIDI OUT drain, and halts |
 //! | `idle` | 0 | | Busy loop keeping the debug interface alive |
 //!
@@ -55,16 +59,21 @@
 //! ## MIDI input
 //!
 //! ```text
-//! USART1 / USART2 RX byte
-//!   └─► midi1 / midi2 (priority 4): InPort::on_interrupt
-//!         ├─ Transport (Clock, Start, Stop, Continue) of MIDI IN 1, in slave mode
-//!         │     └─► transport channel ─► slave_transport (priority 3)
-//!         │           └─► seq.clock() on a Clock, seq.transport() on Start, Stop, Continue
-//!         ├─ Other transport: dropped, as the desktop drops it from inputs that are not the
-//!         │  clock source
-//!         └─ Channel messages (note, CC, PC, pitch bend)
-//!               └─► input channel, with the input's id ─► handle_input (priority 2)
-//!                     └─► seq.handle_input()
+//! USART1 / USART2 RX byte                 USB MIDI packet
+//!   └─► midi1 / midi2 (priority 4)          └─► usb_midi (priority 2)
+//!         └─ the bytes parsed into messages, queued with the input's id
+//!               ├─ Transport (Clock, Start, Stop, Continue), in slave mode
+//!               │     └─► transport channel ─► slave_transport (priority 3)
+//!               │           ├─ of the clock source: the first input to send transport, until
+//!               │           │  500 ms after its last Clock
+//!               │           │     └─► seq.clock() on a Clock, seq.transport() on Start, Stop,
+//!               │           │         Continue
+//!               │           └─ of the other inputs: dropped
+//!               ├─ Transport in master mode: dropped, as the desktop drops it from inputs that
+//!               │  are not the clock source
+//!               └─ Channel messages (note, CC, PC, pitch bend)
+//!                     └─► input channel ─► handle_input (priority 2)
+//!                           └─► seq.handle_input()
 //! ```
 //!
 //! `handle_input` takes whatever is queued when it wakes up, in batches of one input's messages, as
@@ -74,7 +83,7 @@
 //! ## MIDI output
 //!
 //! ```text
-//! master_clock (RTC wakeup)  ─or─  slave_transport (MIDI IN 1's Clock)
+//! master_clock (RTC wakeup)  ─or─  slave_transport (the clock source's Clock)
 //!   └─► seq.tick(): post-tick, then pre-tick  ─or─  seq.clock(): the Clock, update, its notes
 //!         └─► MidiController ─► MidiOut: whole messages into a queue, then USART1 pended
 //!               └─► midi1 (priority 4): OutPort::on_interrupt, one byte per TXE interrupt
@@ -84,6 +93,8 @@ mod chip;
 mod exit;
 mod heap;
 mod hosting;
+// The MIDI data's path, from the inputs through its buffers and tasks to MIDI OUT, is drawn
+// in docs/data_path.tex.
 mod midi;
 mod oled;
 mod options;
@@ -94,6 +105,7 @@ mod sequencer;
 mod shelf;
 mod splash;
 mod time;
+mod usb;
 
 /// Runs the app `$app`, a type that implements [`App`](crate::App) for any backend, on the board:
 /// in place of `main`, in a `no_std`, `no_main` binary.
@@ -180,17 +192,19 @@ mod app {
     };
 
     use crate::board::hosting::{self, BoardApp};
+    use crate::board::midi;
     use crate::board::midi::input::{
-        self, INPUT_CAPACITY, InPort, InputReceiver, TRANSPORT_CAPACITY, TransportReceiver,
+        self, INPUT_CAPACITY, InPort, InputReceiver, InputSender, TRANSPORT_CAPACITY,
+        TransportReceiver, TransportSender,
     };
     use crate::board::midi::output::{self, MidiOut, OutPort, OutQueue};
-    use crate::board::midi::{self, MIDI_IN_1, MIDI_IN_2};
     use crate::board::rtc_clock::{self, MasterClock, Timestamp};
     use crate::board::rtt_logger::{LOG_LEVEL, RttLogger};
     use crate::board::sequencer::{Sequencer, Step};
     use crate::board::splash::Splash;
-    use crate::board::{chip, exit, heap, oled, options, panic, shelf, time};
+    use crate::board::{chip, exit, heap, oled, options, panic, shelf, time, usb};
     use crate::host::Platform;
+    use crate::input::{MIDI_IN, MIDI_SYNC};
     use crate::{Mode, text_lines};
 
     // SysTick at 100 Hz, for the timeout of `slave_transport` and the screen's refresh, which
@@ -200,8 +214,8 @@ mod app {
     /// The interrupt that the `flush` task binds.
     const FLUSH_INTERRUPT: pac::Interrupt = pac::Interrupt::DMA1_STREAM1;
 
-    /// How long the clock source can go without a Clock before its tempo is unknown again: the
-    /// desktop's value.
+    /// How long the clock source can go without a Clock before its tempo is unknown again, and
+    /// another input can be the clock source: the desktop's value.
     const CLOCK_TIMEOUT: <Mono as Timebase>::Duration =
         <Mono as Timebase>::Duration::from_millis(500);
 
@@ -295,7 +309,7 @@ mod app {
             midi::serial_config(),
             &mut rcc,
         )
-        .expect("USART1 for MIDI IN 1 and MIDI OUT");
+        .expect("USART1 for MIDI IN and MIDI OUT");
         let (tx, rx1) = serial.split();
         let rx2: Rx<USART2> = Serial::rx(
             dp.USART2,
@@ -303,9 +317,20 @@ mod app {
             midi::serial_config(),
             &mut rcc,
         )
-        .expect("USART2 for MIDI IN 2");
+        .expect("USART2 for MIDI SYNC");
+        let usb = usb::init(
+            usb::Pins {
+                dm: gpioa.pa11,
+                dp: gpioa.pa12,
+                power: gpiob.pb9,
+                fault: gpiob.pb5,
+                sink: gpiob.pb8,
+                led: gpioa.pa5,
+            },
+            &rcc.clocks,
+        );
         let (inputs, inputs_rx) = make_channel!((usize, MidiMessage), INPUT_CAPACITY);
-        let (transport, transport_rx) = make_channel!(MidiMessage, TRANSPORT_CAPACITY);
+        let (transport, transport_rx) = make_channel!((usize, MidiMessage), TRANSPORT_CAPACITY);
         let (out_producer, out_consumer) = cx.local.out_queue.split();
 
         // The store, which the app takes.
@@ -339,6 +364,7 @@ mod app {
             }
         };
         spawned(handle_input::spawn(inputs_rx));
+        spawned(usb_midi::spawn(usb, inputs.clone(), transport.clone()));
         spawned(screen::spawn());
         spawned(report_losses::spawn());
         info!(
@@ -351,8 +377,8 @@ mod app {
         (
             Shared { seq },
             Local {
-                in1: InPort::new(rx1, MIDI_IN_1, inputs.clone(), transport),
-                in2: InPort::new(rx2, MIDI_IN_2, inputs, None),
+                in1: InPort::new(rx1, MIDI_IN, inputs.clone(), transport.clone()),
+                in2: InPort::new(rx2, MIDI_SYNC, inputs, transport),
                 out: OutPort::new(tx, out_consumer),
                 master,
                 panel,
@@ -418,8 +444,12 @@ mod app {
         }
     }
 
-    /// Slave mode: applies the transport of MIDI IN 1 message by message, in arrival order: each
-    /// Clock plays a step.
+    /// Slave mode: applies the transport of the clock source message by message, in arrival
+    /// order: each Clock plays a step.
+    ///
+    /// The clock source is the first input to send transport. It stays the source until
+    /// `CLOCK_TIMEOUT` after its last Clock, or after its first transport if no Clock follows. The
+    /// transport of the other inputs is dropped meanwhile.
     ///
     /// The tempo is the master's, measured over each beat of clock. It is unknown until the first
     /// beat is measured, and again `CLOCK_TIMEOUT` after the last Clock.
@@ -429,24 +459,36 @@ mod app {
         mut transport: TransportReceiver,
         mut rtc: Rtc,
     ) {
-        // When the last Clock arrived, while the clock source runs.
+        // The clock source, and when it was chosen.
+        let mut source = None;
+        // When its last Clock arrived, while it runs.
         let mut last_clock = None;
         loop {
-            let message = match last_clock {
+            let received = match last_clock.or(source.map(|(_, at)| at)) {
                 None => transport.recv().await,
                 Some(at) => match Mono::timeout_at(at + CLOCK_TIMEOUT, transport.recv()).await {
-                    Ok(message) => message,
+                    Ok(received) => received,
                     Err(_) => {
-                        last_clock = None;
-                        cx.shared.seq.lock(Sequencer::clock_stopped);
+                        if last_clock.take().is_some() {
+                            cx.shared.seq.lock(Sequencer::clock_stopped);
+                        }
+                        source = None;
                         continue;
                     }
                 },
             };
-            // MIDI IN 1 keeps its sender for good.
-            let Ok(message) = message else {
+            // The inputs keep their senders for good.
+            let Ok((input_id, message)) = received else {
                 return;
             };
+            match source {
+                Some((id, _)) if id != input_id => continue,
+                Some(_) => {}
+                None => {
+                    info!(target: "clock", "Clock source: {}", midi::name(input_id));
+                    source = Some((input_id, Mono::now()));
+                }
+            }
             if message != MidiMessage::Clock {
                 cx.shared.seq.lock(|seq| seq.transport(message));
                 continue;
@@ -460,7 +502,7 @@ mod app {
         }
     }
 
-    /// Hands the app the channel messages of both inputs: what each input queued by the time this
+    /// Hands the app the channel messages of the inputs: what each input queued by the time this
     /// runs, in one batch, as the desktop takes an input's whole queue.
     #[task(priority = 2, shared = [seq])]
     async fn handle_input(mut cx: handle_input::Context, mut inputs: InputReceiver) {
@@ -469,7 +511,7 @@ mod app {
         loop {
             let (id, first) = match next.take() {
                 Some(message) => message,
-                // Both inputs keep their senders for good.
+                // The inputs keep their senders for good.
                 None => match inputs.recv().await {
                     Ok(message) => message,
                     Err(_) => return,
@@ -551,10 +593,29 @@ mod app {
         exit::exit();
     }
 
-    /// Counts the overflows of the uptime clock, which timestamps the logs.
-    #[task(binds = TIM5, priority = 1)]
-    fn uptime_overflow(_: uptime_overflow::Context) {
-        time::on_overflow();
+    /// Counts the overflows of the uptime clock, which timestamps the logs, and wakes the timers
+    /// of embassy's USB host. Above the store's flush, which would delay them.
+    #[task(binds = TIM5, priority = 2)]
+    fn clock(_: clock::Context) {
+        time::on_interrupt();
+    }
+
+    /// USB MIDI's OTG_FS interrupt, for embassy's driver.
+    #[task(binds = OTG_FS, priority = 3)]
+    fn usb_interrupt(_: usb_interrupt::Context) {
+        usb::on_interrupt();
+    }
+
+    /// Serves USB MIDI, its devices one after the other: queues their messages as the input
+    /// `USB_MIDI`, and their transport in slave mode.
+    #[task(priority = 2)]
+    async fn usb_midi(
+        _: usb_midi::Context,
+        port: usb::Port,
+        inputs: InputSender,
+        transport: Option<TransportSender>,
+    ) {
+        usb::run(port, inputs, transport).await
     }
 
     /// Reports what the MIDI inputs lost, once a second at most: their interrupts only count it,

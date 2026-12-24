@@ -7,10 +7,10 @@
 //! ([`screen`](Sim::screen)). A bar takes microseconds, so a test can sweep every pattern and
 //! every control of an app.
 //!
-//! The store is any objshelf backend. [`RamFlash`] is the board's: the NOR backend, on a flash of
-//! the board's size kept in RAM, which outlives the store mounted on it, as the board's chip
-//! outlives a reset. A test fills it before the app is built, and reads what the app saved after
-//! [`finish`](Sim::finish), or builds the app on it again, as the next boot does.
+//! The store is on a [`RamFlash`], the board's flash kept in RAM, with the board's NOR backend. The
+//! flash outlives the store on it, as the board's chip outlives a reset. A test fills it before the
+//! app boots, and reads what the app saved after [`finish`](Sim::finish), or boots the app on it
+//! again, as the board's next boot does.
 //!
 //! What the app reads from the platform, [`flush`](crate::flush), [`mode`](crate::mode) and
 //! [`seed`](crate::seed), is each sim's own, so tests run side by side.
@@ -25,7 +25,7 @@
 //! ```
 //! use mseq_rt::mseq_core::{Context, Instruction, MidiMessage, MidiNote, Note, TICKS_PER_BEAT};
 //! use mseq_rt::objshelf::{ObjShelf, backend::Backend};
-//! use mseq_rt::sim::{Options, RamBackend, RamFlash, Sent, Sim};
+//! use mseq_rt::sim::{Options, RamFlash, Sent, Sim};
 //! use mseq_rt::App;
 //!
 //! struct Beat {
@@ -68,10 +68,10 @@
 //! }
 //!
 //! let flash = RamFlash::new();
-//! let mut sim = Sim::<Beat, RamBackend>::new(flash.config(), Options::default()).unwrap();
-//! // Steps 0 to 29, then CC 1 on MIDI IN 1, between steps 29 and 30.
+//! let mut sim = Sim::<Beat>::boot(&flash, Options::default()).unwrap();
+//! // Steps 0 to 29, then CC 1 on MIDI IN, between steps 29 and 30.
 //! sim.ticks(30);
-//! sim.input(0, MidiMessage::CC { channel: 1, controller: 1, value: 2 });
+//! sim.input(mseq_rt::input::MIDI_IN, MidiMessage::CC { channel: 1, controller: 1, value: 2 });
 //! sim.ticks(20);
 //! assert_eq!(sim.screen(), ["Beat 2"]);
 //!
@@ -115,7 +115,8 @@ use crate::{App, CACHE_BYTES, Mode, STORE_BYTES, text_lines};
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     /// What [`mode`](crate::mode) gives the app. In [`Mode::Slave`], the sequencer follows the
-    /// clock and transport of MIDI IN 1, input 0 of [`Sim::input`].
+    /// clock and transport of the clock source: the first input that sends transport to
+    /// [`Sim::input`].
     pub mode: Mode,
     /// What [`seed`](crate::seed) gives the app.
     pub seed: u64,
@@ -146,8 +147,8 @@ pub struct Sent {
 ///
 /// It runs as on the board, master or slave as [`Options::mode`] says:
 ///
-/// 1. [`new`](Self::new) mounts the store and builds the app on it, then calls `init`, and in
-///    master mode prepares step 0.
+/// 1. [`boot`](Self::boot) mounts the store on the flash and builds the app on it, then calls
+///    `init`, and in master mode prepares step 0.
 /// 2. Each [`tick`](Self::tick) is a clock. Each [`input`](Self::input) is a message from one of
 ///    the board's MIDI inputs, handed over between two clocks.
 /// 3. [`finish`](Self::finish) ends the run: it sends what the app's end sends, and writes the
@@ -160,7 +161,7 @@ pub struct Sent {
 /// # Panics
 ///
 /// When the store fails to write, with the error: a full store, or a failing backend.
-pub struct Sim<A, B: Backend> {
+pub struct Sim<A, B: Backend = RamBackend> {
     hosted: Hosted<A, B>,
     context: Context,
     controller: MidiController<Wire>,
@@ -168,6 +169,8 @@ pub struct Sim<A, B: Backend> {
     platform: Platform,
     sent: Vec<Sent>,
     flushes: usize,
+    /// In slave mode, the input that the sequencer follows, once one sent transport.
+    source: Option<usize>,
     finished: bool,
 }
 
@@ -175,9 +178,10 @@ impl<A: App<B>, B: Backend> Sim<A, B>
 where
     B::Error: Debug,
 {
-    /// Mounts the store from `config`, with the board's size of cache ([`CACHE_BYTES`]), builds the
-    /// app on it, and calls the app's `init`. In master mode, it also prepares step 0: the app's
-    /// first `update` runs. In slave mode, the app waits paused for a Start on MIDI IN 1.
+    /// [`boot`](Sim::boot), on the store of any objshelf backend: mounts it from `config`.
+    ///
+    /// Hidden, and to go at the next breaking release. Tests boot on a [`RamFlash`], with `boot`.
+    #[doc(hidden)]
     pub fn new(config: B::Config, options: Options) -> Result<Self, objshelf::Error<B::Error>> {
         let store = ObjShelf::mount(config, CACHE_BYTES, ask_flush)?;
         let platform = Platform::new(ask_flush, options.mode, options.seed);
@@ -190,6 +194,7 @@ where
             platform,
             sent: Vec::new(),
             flushes: 0,
+            source: None,
             finished: false,
         };
         sim.serve_flush();
@@ -205,8 +210,8 @@ where
     }
 
     /// A clock: in master mode, the clock of the sequencer, which plays the step prepared, then
-    /// prepares the next one with the app's `update`. In slave mode, a Clock on MIDI IN 1, as
-    /// [`input`](Self::input) takes it.
+    /// prepares the next one with the app's `update`. In slave mode, a Clock of the clock source,
+    /// as [`input`](Self::input) takes it, whether an input is the source yet or not.
     pub fn tick(&mut self) {
         if self.finished {
             return;
@@ -233,12 +238,16 @@ where
         }
     }
 
-    /// A message on the board's MIDI input `input_id`: 0 is MIDI IN 1, and 1 is MIDI IN 2.
+    /// A message on the board's MIDI input `input_id`, one of [`input`](crate::input):
+    /// [`MIDI_IN`](crate::input::MIDI_IN), [`MIDI_SYNC`](crate::input::MIDI_SYNC) or
+    /// [`USB_MIDI`](crate::input::USB_MIDI).
     ///
     /// As on the board, a channel message goes to the app's `handle_input`. In slave mode, the
-    /// transport of MIDI IN 1 drives the sequencer instead: a Clock plays a step, as a
-    /// [`tick`](Self::tick) does, and a Start, Stop or Continue applies at once. Any other transport
-    /// is dropped.
+    /// transport of the clock source drives the sequencer instead: a Clock plays a step, as a
+    /// [`tick`](Self::tick) does, and a Start, Stop or Continue applies at once. The clock source is
+    /// the first input to send transport. On the board, another input can take over 500 ms after
+    /// the source's last Clock. The sim has no time, so its source stays for the whole run. The
+    /// transport of the other inputs is dropped, and all of it in master mode.
     ///
     /// In master mode, the next step is prepared already, as on the board: what the input changes
     /// in the app's `update` plays from the step after it. In slave mode, the step is prepared on
@@ -248,7 +257,8 @@ where
             return;
         }
         if message.is_transport() {
-            if self.platform.mode == Mode::Slave && input_id == 0 {
+            if self.platform.mode == Mode::Slave && *self.source.get_or_insert(input_id) == input_id
+            {
                 self.clock_source(message);
             }
             return;
@@ -328,7 +338,7 @@ where
         Ok(self.sent)
     }
 
-    /// The transport of the clock source, MIDI IN 1 in slave mode, as the board's kernel applies it.
+    /// The transport of the clock source, in slave mode, as the board's kernel applies it.
     fn clock_source(&mut self, message: MidiMessage) {
         // A Clock goes out with the step it plays, the rest with the step they lead to.
         let step = self.context.get_step();
@@ -467,11 +477,26 @@ pub type RamBackend = NorBackend<RamFlash>;
 /// The board's NOR flash, in RAM: [`STORE_BYTES`], in sectors of 4 KiB, erased to `0xFF`, and a
 /// write only clears bits, as on the chip.
 ///
-/// A clone is the same flash, as [`config`](Self::config) gives it to the store: once the store
-/// is unmounted, the flash keeps what it wrote, to mount it again. Mount it once at a time, as the
-/// board does.
+/// A clone is the same flash. Once the store is unmounted, the flash keeps what it wrote, to mount
+/// it again. Mount it once at a time, as the board does.
 #[derive(Clone)]
 pub struct RamFlash(Arc<Mutex<Vec<u8>>>);
+
+impl<A: App<RamBackend>> Sim<A> {
+    /// Boots the app with its store on `flash`, as the board boots. It mounts the store on all of
+    /// the flash, with the board's size of cache ([`CACHE_BYTES`]), builds the app on it, and calls
+    /// the app's `init`. In master mode, it also prepares step 0, so the app's first `update` runs.
+    /// In slave mode, the app waits paused for a Start from the clock source.
+    ///
+    /// Booting again on the same `flash`, once the last sim has finished, is the board's next boot.
+    /// The app finds what was written.
+    pub fn boot(
+        flash: &RamFlash,
+        options: Options,
+    ) -> Result<Self, objshelf::Error<NorError<NorFlashErrorKind>>> {
+        Self::new(flash.config(), options)
+    }
+}
 
 impl RamFlash {
     /// A blank flash, as a new board's.
@@ -479,7 +504,10 @@ impl RamFlash {
         Self(Arc::new(Mutex::new(vec![0xFF; STORE_BYTES])))
     }
 
-    /// The configuration of the store on this flash, for [`Sim::new`]: all of it, as on the board.
+    /// The configuration of the store on this flash, all of it, as on the board.
+    ///
+    /// Hidden, and to go at the next breaking release. [`Sim::boot`] takes the flash itself.
+    #[doc(hidden)]
     pub fn config(&self) -> NorConfig<Self> {
         NorConfig {
             flash: self.clone(),

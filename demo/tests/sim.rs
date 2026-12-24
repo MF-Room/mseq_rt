@@ -3,15 +3,15 @@
 
 use mseq_rt::Mode;
 use mseq_rt::mseq_core::{MidiMessage, MidiNote, TICKS_PER_BEAT};
-use mseq_rt::sim::{Options, RamBackend, RamFlash, Sent, Sim};
+use mseq_rt::sim::{Options, RamFlash, Sent, Sim};
 
 use demo::Demo;
 
 /// Ticks in a bar: the demo's track loops on it.
 const BAR: u32 = 4 * TICKS_PER_BEAT;
 
-fn start(flash: &RamFlash, options: Options) -> Sim<Demo, RamBackend> {
-    Sim::new(flash.config(), options).unwrap()
+fn start(flash: &RamFlash, options: Options) -> Sim<Demo> {
+    Sim::boot(flash, options).unwrap()
 }
 
 fn cc(controller: u8) -> MidiMessage {
@@ -43,7 +43,7 @@ fn bar(semitones: u8) -> Vec<(u32, u8)> {
 }
 
 /// The key that the screen shows, as in "Key C#  Playing".
-fn key(sim: &Sim<Demo, RamBackend>) -> String {
+fn key(sim: &Sim<Demo>) -> String {
     let screen = sim.screen();
     let line = screen[3].strip_prefix("Key ").unwrap();
     line.split_whitespace().next().unwrap().to_owned()

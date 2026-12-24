@@ -1,8 +1,10 @@
 //! MIDI on the PCB's DIN ports, at 31250 baud, 8N1:
 //!
-//! - MIDI IN 1: USART1 RX on PB3. MIDI THRU copies it in hardware.
-//! - MIDI IN 2: USART2 RX on PA3.
+//! - MIDI IN: USART1 RX on PB3. MIDI THRU copies it in hardware.
+//! - MIDI SYNC: USART2 RX on PA3.
 //! - MIDI OUT: USART1 TX on PA15.
+//!
+//! USB MIDI, the third input, is in `board::usb`.
 
 pub mod input;
 pub mod output;
@@ -12,10 +14,20 @@ use stm32f4xx_hal::{
     serial::{Config, config::StopBits},
 };
 
-/// Input id of MIDI IN 1 in `Conductor::handle_input`. In slave mode, it is the clock source.
-pub const MIDI_IN_1: usize = 0;
-/// Input id of MIDI IN 2 in `Conductor::handle_input`.
-pub const MIDI_IN_2: usize = 1;
+use crate::input::{MIDI_IN, MIDI_SYNC, USB_MIDI};
+
+/// The number of inputs: those of [`crate::input`].
+pub const INPUTS: usize = 3;
+
+/// The name of the input `input_id`, for the logs: the port's on the case.
+pub fn name(input_id: usize) -> &'static str {
+    match input_id {
+        MIDI_IN => "MIDI IN",
+        MIDI_SYNC => "MIDI SYNC",
+        USB_MIDI => "USB MIDI",
+        _ => "an unknown input",
+    }
+}
 
 pub const CLOCK: u8 = 0xF8;
 pub const START: u8 = 0xFA;

@@ -25,6 +25,8 @@
 //! the 16 channels, about 15 ms of MIDI, which ends a message that the panic cut too. The USART1
 //! interrupt, which sends MIDI OUT's queue, never runs again, so the handler writes USART1 itself,
 //! once `init` has set it up.
+//!
+//! The handler also turns off USB MIDI's power and its LED, as a reset does.
 
 use core::cell::Cell;
 use core::fmt::{self, Write};
@@ -46,6 +48,7 @@ use stm32f4xx_hal::{
 use crate::TEXT_LINES;
 use crate::board::midi::CC;
 use crate::board::oled::{self, Panel};
+use crate::board::usb;
 use crate::text::{short_path, wrap};
 
 /// How long a long message's first lines, and its last, stay up, in ms.
@@ -80,6 +83,7 @@ fn panic(info: &PanicInfo) -> ! {
             None => error!(target: "kernel", "Panicked: {}", info.message()),
         }
         notes_off();
+        usb::off();
         if let Some(screen) = interrupt::free(|cs| CLOCKS.borrow(cs).get()).and_then(screen) {
             show(info, screen);
         }

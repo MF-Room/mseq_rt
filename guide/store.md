@@ -4,41 +4,39 @@ The store keeps the app's data: its patterns, its settings, what it records. On 
 the NOR flash, 2 MiB, which keeps it with the power off. On your computer it is a folder of the same
 size, `target/store` in the template.
 
-It holds objects, each under a name of up to 64 bytes, such as `patterns/bass`: a `/` only groups
-names, as a folder does. An object is any type that derives `Serialize` and `Deserialize` (serde)
-and `GetSize` (get-size2), or mseq_core's `DeteTrack`, of up to 32 KiB. It is read back with the
-type it was written with.
+It holds objects, each under a name of up to 64 bytes. An object is any type that derives
+`Serialize` and `Deserialize` (serde) and `GetSize` (get-size2), or mseq_core's
+[`DeteTrack`](tracks), of up to 32 KiB. It is read back with the type it was written with.
 
 ## Where objects come from
 
-In the template, the store is filled from your computer: `load/` reads the files of `res/` into
-objects, and `cargo run` or `cargo load` writes them into the store. Each of them empties the store
-first, so the store only ever holds objects of the app that reads them. The app reads them in
-`new`.
+In the template, the objects in the store are created at build time. The chapter
+[Loading the store](load) shows how to load yours into the store, during the build.
 
-What the app writes while it runs, such as a recorded pattern, goes at the next load. `cargo dump`
-copies it into `res/` first, as a file like the others: see the template's README.
+The app can also create objects at runtime, such as its settings or a recorded pattern, with
+`objshelf::insert`. The next section shows how.
 
-## Reading and writing
+## Reading and writing from the app
 
 objshelf's functions take the store that each method of the app gets:
 
 | Function | What it does |
 |---|---|
-| `objshelf::list(store)` | the names of all the objects |
-| `objshelf::get::<T, B>(store, name)` | a handle on the object `name`, of type `T` |
-| `objshelf::with(store, &handle, \|value\| …)` | reads the object |
-| `objshelf::with_mut(store, &handle, \|value\| …)` | changes it |
-| `objshelf::insert(store, name, value)` | adds an object |
-| `objshelf::get_or_insert_with(store, name, \|\| …)` | a handle, adding the object first if it doesn't exist |
-| `mseq_rt::flush()` | writes the changes to the flash, in the background |
+| `objshelf::list(store)` | The names of all the objects |
+| `objshelf::get::<T, B>(store, name)` | A handle on the object `name`, of type `T` |
+| `objshelf::with(store, &handle, \|value\| …)` | Reads the object |
+| `objshelf::with_mut(store, &handle, \|value\| …)` | Changes it |
+| `objshelf::insert(store, name, value)` | Adds an object |
+| `objshelf::get_or_insert_with(store, name, \|\| …)` | A handle, adding the object first if it doesn't exist |
+| `mseq_rt::flush()` | Writes the changes to the flash, in the background |
 
-Each returns a `Result`, an error for a missing object or one of another type, and within it an
-`Option`: **`Ok(None)` means busy**, while a flush writes the store. Try again at a later step.
-In `new`, nothing is busy yet.
+Each returns a `Result`, an error if the object is missing or of another type. **`Ok(None)` means
+the store is busy**, while a flush writes it. Try again at a later step. In the app's `new`, nothing
+is busy yet.
 
-Changes stay in RAM until a flush writes them: call `mseq_rt::flush()` after a change, and it is
-done in the background, a few milliseconds later.
+**To make sure a change is written, call `mseq_rt::flush()` after it.** The store keeps changes in
+RAM and doesn't write them right away, since writing the flash is slow. A flush writes them, in the
+background, a few milliseconds later. Until then, a change is lost if the power goes off.
 
 ## Example
 
@@ -63,7 +61,7 @@ pub struct Settings {
 pub struct Keeper {
     settings: Handle<Settings>,
     pattern: u8,
-    /// The pattern isn't saved yet: the store was busy.
+    /// The pattern isn't saved yet, since the store was busy.
     unsaved: bool,
 }
 

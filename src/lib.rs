@@ -1,11 +1,12 @@
 //! # MSeq Runtime
 //!
-//! Write a MIDI sequencer once, and run it on the desktop or on the
-//! [MSeq board](https://github.com/MF-Room/mseq_pcb).
+//! Runtime for MIDI sequencers written in Rust: write a sequencer once, and run it on your computer
+//! or on the [MSeq board](https://github.com/MF-Room/mseq_pcb). Your app is built on the
+//! [mseq_core](https://crates.io/crates/mseq_core) framework. It implements a single trait,
+//! [`App`], which says what the app plays and what its screen shows.
 //!
-//! An app implements one trait, [`App`]: what it plays and what its screen shows. It is built on
-//! the [mseq_core](https://crates.io/crates/mseq_core) framework. Its data lives in an
-//! [objshelf](https://crates.io/crates/objshelf) store. Both platforms run it the same way.
+//! mseq_rt provides the rest, the same way on both platforms: the MIDI ports, the clock in master
+//! or slave mode, a store for the app's data, and the screen.
 //!
 //! - **To start an app,** use [mseq_app_template](https://github.com/MF-Room/mseq_app_template).
 //! - **To write it,** read the [guide].
@@ -58,6 +59,7 @@ pub mod board;
 pub mod desktop;
 pub mod guide;
 pub mod host;
+pub mod input;
 #[cfg(all(not(target_os = "none"), feature = "project"))]
 pub mod project;
 mod seed;
@@ -98,9 +100,9 @@ pub const HEAP_SIZE: usize = 128 * 1024;
 pub enum Mode {
     /// The sequencer makes its own clock and transport.
     Master,
-    /// The sequencer follows the clock and transport of its clock source: MIDI IN 1 on the board,
-    /// the input marked `slave` on the desktop. The tempo is then the source's: see
-    /// [`Context::get_bpm`].
+    /// The sequencer follows the clock and transport of its clock source: on the board, the first
+    /// input that sends transport (see [`input`]), on the desktop the input marked `slave`. The
+    /// tempo is then the source's: see [`Context::get_bpm`].
     Slave,
 }
 
@@ -161,8 +163,10 @@ pub fn seed() -> u64 {
 ///
 /// [`handle_input`](Self::handle_input) gets the input's id:
 ///
-/// - On the board, 0 is MIDI IN 1 and 1 is MIDI IN 2. In [`Mode::Slave`], MIDI IN 1 is the clock
-///   source, and its transport drives the sequencer instead of reaching the app.
+/// - On the board, the ids are those of [`input`]: [`MIDI_IN`](input::MIDI_IN),
+///   [`MIDI_SYNC`](input::MIDI_SYNC) and [`USB_MIDI`](input::USB_MIDI), in both modes. In
+///   [`Mode::Slave`], the transport of the clock source drives the sequencer instead of reaching
+///   the app, and that of the other inputs is dropped.
 /// - On the desktop, the ids are the order of the inputs given to `desktop::run`.
 pub trait App<B: Backend>: Sized {
     /// Builds the app, before [`init`](Self::init). It can read its store already, and what the
@@ -189,8 +193,9 @@ pub trait App<B: Backend>: Sized {
         vec![]
     }
 
-    /// Called when the platform changes the context between two steps, such as when the clock
-    /// source stops: see [`mseq_core::Conductor::context_changed`]. Does nothing by default.
+    /// Called only in slave mode, after `init` and each time the clock source starts, stops or
+    /// continues, or its clock stops. See [`mseq_core::Conductor::context_changed`]. Does nothing
+    /// by default.
     fn context_changed(&mut self, _context: &Context, _store: &mut ObjShelf<B>) {}
 
     /// What the screen shows now, as text: one line of the screen per line of text, at most

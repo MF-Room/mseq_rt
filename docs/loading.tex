@@ -1,0 +1,71 @@
+% Schematic of how your files reach the app, shown in guide/load.md, its steps numbered as the
+% list next to it. `make guide_svg` makes an SVG from this file, and puts it into guide/load.md:
+% edit this one, then run it.
+%
+% The style is the one of architecture.tex: Libertine and Inconsolata at 8 pt, square boxes,
+% straight arrows, green for the user code, orange for the store, neutral black!4 for the rest,
+% every connector black and thicker than the box outlines. Box titles are in bold, code
+% identifiers are in \texttt.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[tt=false, type1=true]{libertine}
+\usepackage[varqu]{zi4}
+\usepackage[libertine]{newtxmath}
+\usetikzlibrary{backgrounds}
+\renewcommand{\small}{\fontsize{8}{10}\selectfont}
+% White background with a margin, so the figure stays readable in a dark theme
+\tikzset{every picture/.append style={show background rectangle, inner frame sep=6pt,
+                                      background rectangle/.style={fill=white}}}
+
+\begin{document}
+\definecolor{cG}{HTML}{009E73}  % user code: Okabe-Ito bluish green
+\definecolor{cA}{HTML}{E69F00}  % the store: Okabe-Ito orange
+% Coordinates in cm, y pointing up, every box on one row. Steps 2 and 3 are one command, so they
+% share a frame.
+\begin{tikzpicture}[
+    x=1cm, y=1cm, font=\small,
+    % Boxes are placed by the middle of their left edge, so lines along a row stay straight
+    obj/.style   = {draw=black!60, thin, align=center, inner sep=1.5pt, inner xsep=4pt, anchor=west,
+                    minimum height=0.8cm},
+    user/.style  = {obj, fill=cG!20, draw=cG!70!black},
+    store/.style = {obj, fill=cA!35, draw=cA!70!black, minimum width=2.6cm},
+    rest/.style  = {obj, fill=black!4},
+    frame/.style = {draw=black!35, thin},
+    ttl/.style   = {font=\small\itshape, anchor=south west, inner sep=1pt},
+    lbl/.style   = {inner sep=1.5pt, align=center},
+    ar/.style    = {line width=0.8pt, -latex},
+    % A step's number, on the box it names
+    num/.style   = {circle, fill=black, text=white, font=\small\bfseries, inner sep=0pt,
+                    minimum size=3.6mm},
+  ]
+  \node[user, minimum width=2.3cm] (res) at (0,0.75)
+    {\textbf{\texttt{res/}}\\Your files};
+  % Steps 2 and 3: your load/ reads, then the template writes
+  \node[user, minimum width=3.4cm, minimum height=1.15cm] (load) at ([xshift=9mm]res.east)
+    {\textbf{Reading the files}\\Your \texttt{load/} reads\\them into objects};
+  \node[rest, minimum width=3.4cm, minimum height=1.15cm] (write) at ([xshift=6mm]load.east)
+    {\textbf{Writing the objects}\\The template puts\\them into the store};
+  \node[store, minimum height=1.15cm] (store) at ([xshift=9mm]write.east)
+    {\textbf{Store}\\On your computer\\or on the board};
+  \node[user, minimum width=2.3cm, minimum height=1.15cm] (app) at ([xshift=6mm]store.east)
+    {\textbf{App}\\Reads the objects\\and uses them};
+
+  % The frame of steps 2 and 3, run during the build
+  \coordinate (frame bottom) at (0,0);
+  \coordinate (frame top) at (0,1.65);
+  \coordinate (frame left) at ([xshift=-3mm]load.west);
+  \coordinate (frame right) at ([xshift=3mm]write.east);
+  \draw[frame] (frame left |- frame bottom) rectangle (frame right |- frame top);
+  \node[ttl] at (frame left |- frame top) {During the build};
+
+  \draw[ar] (res.east) -- (load.west);
+  \draw[ar] (load.east) -- (write.west);
+  \draw[ar] (write.east) -- (store.west);
+  \draw[ar] (store.east) -- (app.west);
+
+  \node[num] at (res.north west) {1};
+  \node[num] at (load.north west) {2};
+  \node[num] at (write.north west) {3};
+  \node[num] at (app.north west) {4};
+\end{tikzpicture}
+\end{document}
