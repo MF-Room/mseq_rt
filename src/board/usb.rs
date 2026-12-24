@@ -25,7 +25,7 @@ use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer};
 use embassy_usb::class::midi::host::{MidiError, MidiHost, MidiReceiver};
 use embassy_usb::driver::host::{DeviceEvent, UsbHostAllocator, UsbHostController};
-use embassy_usb::host::{BusController, BusRoute, BusState};
+use embassy_usb::host::{BusController, BusRoute, BusState, EnumerationError};
 use embassy_usb_synopsys_otg::PhyType;
 use embassy_usb_synopsys_otg::host::{
     HostStateStorage, OtgHost, OtgHostInstance, on_host_interrupt,
@@ -48,8 +48,9 @@ const FIFO_DEPTH_WORDS: u16 = 320;
 /// The OTG_FS registers' base address.
 const OTG_FS_BASE: usize = 0x5000_0000;
 
-/// Room for the configuration descriptor: a few hundred bytes for a keyboard with audio.
-const CONFIG_BUF_LEN: usize = 512;
+/// Room for the configuration descriptor. A MIDI keyboard's takes a few hundred bytes. A device
+/// that is also a USB sound card lists its audio formats too, which can take more than 1 KiB.
+const CONFIG_BUF_LEN: usize = 2048;
 
 /// One bulk transfer: a full-speed bulk endpoint's maximum, 16 USB-MIDI event packets.
 const MIDI_BUF_LEN: usize = 64;
@@ -154,6 +155,15 @@ pub async fn run(
             .await
         {
             Ok(enumerated) => enumerated,
+            Err(EnumerationError::ConfigBufferTooSmall(len)) => {
+                warn!(
+                    target: "usb",
+                    "USB MIDI: the device's description takes {len} bytes, more than the \
+                     {CONFIG_BUF_LEN} the board has room for"
+                );
+                unplugged(&mut bus_ctrl, &port).await;
+                continue;
+            }
             Err(e) => {
                 warn!(target: "usb", "USB MIDI: the device doesn't answer: {e:?}");
                 unplugged(&mut bus_ctrl, &port).await;
