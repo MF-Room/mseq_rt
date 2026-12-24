@@ -69,9 +69,9 @@
 //!
 //! let flash = RamFlash::new();
 //! let mut sim = Sim::<Beat>::boot(&flash, Options::default()).unwrap();
-//! // Steps 0 to 29, then CC 1 on MIDI IN 1, between steps 29 and 30.
+//! // Steps 0 to 29, then CC 1 on MIDI IN, between steps 29 and 30.
 //! sim.ticks(30);
-//! sim.input(0, MidiMessage::CC { channel: 1, controller: 1, value: 2 });
+//! sim.input(mseq_rt::input::MIDI_IN, MidiMessage::CC { channel: 1, controller: 1, value: 2 });
 //! sim.ticks(20);
 //! assert_eq!(sim.screen(), ["Beat 2"]);
 //!
@@ -115,7 +115,8 @@ use crate::{App, CACHE_BYTES, Mode, STORE_BYTES, text_lines};
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
     /// What [`mode`](crate::mode) gives the app. In [`Mode::Slave`], the sequencer follows the
-    /// clock and transport of MIDI IN 1, input 0 of [`Sim::input`].
+    /// clock and transport of the clock source: the first input that sends transport to
+    /// [`Sim::input`].
     pub mode: Mode,
     /// What [`seed`](crate::seed) gives the app.
     pub seed: u64,
@@ -168,6 +169,8 @@ pub struct Sim<A, B: Backend = RamBackend> {
     platform: Platform,
     sent: Vec<Sent>,
     flushes: usize,
+    /// In slave mode, the input that the sequencer follows, once one sent transport.
+    source: Option<usize>,
     finished: bool,
 }
 
@@ -191,6 +194,7 @@ where
             platform,
             sent: Vec::new(),
             flushes: 0,
+            source: None,
             finished: false,
         };
         sim.serve_flush();
@@ -206,8 +210,8 @@ where
     }
 
     /// A clock: in master mode, the clock of the sequencer, which plays the step prepared, then
-    /// prepares the next one with the app's `update`. In slave mode, a Clock on MIDI IN 1, as
-    /// [`input`](Self::input) takes it.
+    /// prepares the next one with the app's `update`. In slave mode, a Clock of the clock source,
+    /// as [`input`](Self::input) takes it, whether an input is the source yet or not.
     pub fn tick(&mut self) {
         if self.finished {
             return;
@@ -234,12 +238,16 @@ where
         }
     }
 
-    /// A message on the board's MIDI input `input_id`: 0 is MIDI IN 1, and 1 is MIDI IN 2.
+    /// A message on the board's MIDI input `input_id`, one of [`input`](crate::input):
+    /// [`MIDI_IN`](crate::input::MIDI_IN), [`MIDI_SYNC`](crate::input::MIDI_SYNC) or
+    /// [`USB_MIDI`](crate::input::USB_MIDI).
     ///
     /// As on the board, a channel message goes to the app's `handle_input`. In slave mode, the
-    /// transport of MIDI IN 1 drives the sequencer instead: a Clock plays a step, as a
-    /// [`tick`](Self::tick) does, and a Start, Stop or Continue applies at once. Any other transport
-    /// is dropped.
+    /// transport of the clock source drives the sequencer instead: a Clock plays a step, as a
+    /// [`tick`](Self::tick) does, and a Start, Stop or Continue applies at once. The clock source is
+    /// the first input to send transport. On the board, another input can take over 500 ms after
+    /// the source's last Clock. The sim has no time, so its source stays for the whole run. The
+    /// transport of the other inputs is dropped, and all of it in master mode.
     ///
     /// In master mode, the next step is prepared already, as on the board: what the input changes
     /// in the app's `update` plays from the step after it. In slave mode, the step is prepared on
@@ -249,7 +257,8 @@ where
             return;
         }
         if message.is_transport() {
-            if self.platform.mode == Mode::Slave && input_id == 0 {
+            if self.platform.mode == Mode::Slave && *self.source.get_or_insert(input_id) == input_id
+            {
                 self.clock_source(message);
             }
             return;
@@ -329,7 +338,7 @@ where
         Ok(self.sent)
     }
 
-    /// The transport of the clock source, MIDI IN 1 in slave mode, as the board's kernel applies it.
+    /// The transport of the clock source, in slave mode, as the board's kernel applies it.
     fn clock_source(&mut self, message: MidiMessage) {
         // A Clock goes out with the step it plays, the rest with the step they lead to.
         let step = self.context.get_step();
@@ -477,7 +486,7 @@ impl<A: App<RamBackend>> Sim<A> {
     /// Boots the app with its store on `flash`, as the board boots. It mounts the store on all of
     /// the flash, with the board's size of cache ([`CACHE_BYTES`]), builds the app on it, and calls
     /// the app's `init`. In master mode, it also prepares step 0, so the app's first `update` runs.
-    /// In slave mode, the app waits paused for a Start on MIDI IN 1.
+    /// In slave mode, the app waits paused for a Start from the clock source.
     ///
     /// Booting again on the same `flash`, once the last sim has finished, is the board's next boot.
     /// The app finds what was written.

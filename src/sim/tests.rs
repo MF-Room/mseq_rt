@@ -7,11 +7,13 @@ use mseq_core::{Instruction, MidiNote, Note};
 use objshelf::Handle;
 
 use super::*;
+use crate::input;
 
 const COUNT: &str = "probe/count";
 /// Adds 1 to the stored count, and asks for a flush if its value is 1.
 const CC_COUNT: u8 = 1;
-/// Sends a note-on of its value, on channel 2, at once: what an input forwards.
+/// Sends a note-on of its value at once, on the channel one above the input's id: what an input
+/// forwards.
 const CC_ECHO: u8 = 2;
 /// Quits at the next update.
 const CC_QUIT: u8 = 3;
@@ -66,7 +68,7 @@ where
 
     fn handle_input(
         &mut self,
-        _: usize,
+        input_id: usize,
         input: MidiMessage,
         _: &Context,
         store: &mut ObjShelf<B>,
@@ -87,7 +89,8 @@ where
             }
             CC_ECHO => {
                 let note = MidiNote::from_midi_value(value, 100);
-                let midi_message = MidiMessage::NoteOn { channel: 2, note };
+                let channel = u8::try_from(input_id + 1).unwrap();
+                let midi_message = MidiMessage::NoteOn { channel, note };
                 return vec![Instruction::MidiMessage { midi_message }];
             }
             CC_QUIT => self.quit = true,
@@ -199,7 +202,51 @@ fn an_input_goes_out_before_the_next_step() {
 }
 
 #[test]
-fn in_slave_mode_midi_in_1_is_the_clock_source() {
+fn each_input_reaches_the_app_with_its_id() {
+    let echo = |channel| MidiMessage::NoteOn {
+        channel,
+        note: MidiNote::from_midi_value(64, 100),
+    };
+    for mode in [Mode::Master, Mode::Slave] {
+        let mut sim = start(&RamFlash::new(), Options { mode, ..slave() });
+        sim.take_sent();
+        sim.input(input::MIDI_IN, cc(CC_ECHO, 64));
+        sim.input(input::MIDI_SYNC, cc(CC_ECHO, 64));
+        sim.input(input::USB_MIDI, cc(CC_ECHO, 64));
+        let echoes: Vec<_> = sim.take_sent().into_iter().map(|s| s.message).collect();
+        assert_eq!(echoes, [echo(1), echo(2), echo(3)], "{mode:?}");
+    }
+}
+
+#[test]
+fn in_master_mode_the_transport_of_the_inputs_is_dropped() {
+    let mut sim = start(&RamFlash::new(), Options::default());
+    sim.ticks(2);
+    sim.take_sent();
+    for input_id in [input::MIDI_IN, input::MIDI_SYNC, input::USB_MIDI] {
+        sim.input(input_id, MidiMessage::Stop);
+        sim.input(input_id, MidiMessage::Clock);
+    }
+    assert_eq!(sim.take_sent(), []);
+    assert!(sim.context().is_running());
+}
+
+#[test]
+fn in_slave_mode_any_input_can_be_the_clock_source() {
+    for input_id in [input::MIDI_IN, input::MIDI_SYNC, input::USB_MIDI] {
+        let mut sim = start(&RamFlash::new(), slave());
+        sim.input(input_id, MidiMessage::Start);
+        sim.input(input_id, MidiMessage::Clock);
+        assert_eq!(
+            sim.take_sent(),
+            [at(0, MidiMessage::Start), clock(0), on(0)],
+            "input {input_id}"
+        );
+    }
+}
+
+#[test]
+fn in_slave_mode_the_first_input_to_send_transport_is_the_clock_source() {
     let mut sim = start(&RamFlash::new(), slave());
     assert_eq!(sim.app().mode, Mode::Slave);
     // The clock source owns the transport: the Start that `init` asked for is not sent.
@@ -209,16 +256,12 @@ fn in_slave_mode_midi_in_1_is_the_clock_source() {
     // Clocks before a Start are sent on, and play nothing.
     sim.ticks(3);
     assert_eq!(sim.take_sent(), [clock(0), clock(0), clock(0)]);
-    // MIDI IN 2's transport is dropped, as on the board.
-    sim.input(1, MidiMessage::Start);
-    sim.input(1, MidiMessage::Clock);
-    assert_eq!(sim.take_sent(), []);
-    assert!(sim.context().is_paused());
 
-    // Each Clock after the Start plays a step, whether a tick or MIDI IN 1 gives it.
-    sim.input(0, MidiMessage::Start);
+    // MIDI SYNC sends transport first: each Clock after its Start plays a step, whether a tick or
+    // MIDI SYNC gives it.
+    sim.input(input::MIDI_SYNC, MidiMessage::Start);
     sim.ticks(24);
-    sim.input(0, MidiMessage::Clock);
+    sim.input(input::MIDI_SYNC, MidiMessage::Clock);
     let sent = sim.take_sent();
     assert_eq!(sent[..3], [at(0, MidiMessage::Start), clock(0), on(0)]);
     let notes: Vec<_> = sent
@@ -228,8 +271,15 @@ fn in_slave_mode_midi_in_1_is_the_clock_source() {
     assert_eq!(notes, [on(0), off(12), on(24)]);
     assert_eq!(sim.screen(), ["Beat 1"]);
 
+    // The transport of the other inputs is dropped.
+    sim.input(input::MIDI_IN, MidiMessage::Stop);
+    sim.input(input::USB_MIDI, MidiMessage::Stop);
+    sim.input(input::MIDI_IN, MidiMessage::Clock);
+    assert_eq!(sim.take_sent(), []);
+    assert!(sim.context().is_running());
+
     // Stop turns off the note playing, and the step stays.
-    sim.input(0, MidiMessage::Stop);
+    sim.input(input::MIDI_SYNC, MidiMessage::Stop);
     assert_eq!(sim.take_sent(), [off(25), at(25, MidiMessage::Stop)]);
     sim.tick();
     assert_eq!(sim.take_sent(), [clock(25)]);

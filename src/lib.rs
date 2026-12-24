@@ -59,6 +59,7 @@ pub mod board;
 pub mod desktop;
 pub mod guide;
 pub mod host;
+pub mod input;
 #[cfg(all(not(target_os = "none"), feature = "project"))]
 pub mod project;
 mod seed;
@@ -99,9 +100,9 @@ pub const HEAP_SIZE: usize = 128 * 1024;
 pub enum Mode {
     /// The sequencer makes its own clock and transport.
     Master,
-    /// The sequencer follows the clock and transport of its clock source: MIDI IN 1 on the board,
-    /// the input marked `slave` on the desktop. The tempo is then the source's: see
-    /// [`Context::get_bpm`].
+    /// The sequencer follows the clock and transport of its clock source: on the board, the first
+    /// input that sends transport (see [`input`]), on the desktop the input marked `slave`. The
+    /// tempo is then the source's: see [`Context::get_bpm`].
     Slave,
 }
 
@@ -162,8 +163,10 @@ pub fn seed() -> u64 {
 ///
 /// [`handle_input`](Self::handle_input) gets the input's id:
 ///
-/// - On the board, 0 is MIDI IN 1 and 1 is MIDI IN 2. In [`Mode::Slave`], MIDI IN 1 is the clock
-///   source, and its transport drives the sequencer instead of reaching the app.
+/// - On the board, the ids are those of [`input`]: [`MIDI_IN`](input::MIDI_IN),
+///   [`MIDI_SYNC`](input::MIDI_SYNC) and [`USB_MIDI`](input::USB_MIDI), in both modes. In
+///   [`Mode::Slave`], the transport of the clock source drives the sequencer instead of reaching
+///   the app, and that of the other inputs is dropped.
 /// - On the desktop, the ids are the order of the inputs given to `desktop::run`.
 pub trait App<B: Backend>: Sized {
     /// Builds the app, before [`init`](Self::init). It can read its store already, and what the

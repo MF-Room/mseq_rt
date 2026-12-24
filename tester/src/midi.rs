@@ -105,7 +105,7 @@ fn new_input() -> Result<MidiInput> {
     Ok(input)
 }
 
-/// Sends the same messages to several ports at once: the board's MIDI IN 1, and desktop mseq's
+/// Sends the same messages to several ports at once: the board's MIDI IN, and desktop mseq's
 /// input.
 pub struct Outputs(Vec<MidiOutputConnection>);
 

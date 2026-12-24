@@ -1,6 +1,6 @@
 //! Hardware-in-the-loop tests of mseq_rt's board kernel.
 //!
-//! The tester drives the board's MIDI IN 1 and captures its MIDI OUT through the host's MIDI
+//! The tester drives the board's MIDI IN and captures its MIDI OUT through the host's MIDI
 //! interface. It also runs the board's app through desktop mseq, on virtual ports, and feeds both
 //! the same input: the board must play what the desktop plays.
 //!
@@ -22,8 +22,8 @@
 //!   after the next boot: a semitone up, back to C, at random by CC 22, then back to C.
 //!
 //! It needs access to the MIDI devices (on Linux, the `audio` group: `scripts/hil.sh` uses `sg
-//! audio` when the session lacks it). MIDI IN 2 is only built, not tested: it would need a second
-//! host output.
+//! audio` when the session lacks it). MIDI SYNC and USB MIDI are only built, not tested: in slave
+//! mode, the board follows the first input to send a clock, here MIDI IN.
 
 mod board;
 mod desktop;
@@ -75,9 +75,9 @@ const DOWNBEAT: u8 = 48;
 struct Cli {
     #[command(subcommand)]
     scenario: Scenario,
-    /// Host MIDI output wired to the board's MIDI IN 1 (part of its name).
-    #[arg(long, env = "MIDI_IN1", default_value = "ESI MIDIMATE eX MIDI 1")]
-    in1: String,
+    /// Host MIDI output wired to the board's MIDI IN (part of its name).
+    #[arg(long, env = "MIDI_IN", default_value = "ESI MIDIMATE eX MIDI 1")]
+    midi_in: String,
     /// Host MIDI input wired to the board's MIDI OUT (part of its name).
     #[arg(long, env = "MIDI_OUT", default_value = "ESI MIDIMATE eX MIDI 2")]
     out: String,
@@ -95,7 +95,7 @@ enum Scenario {
         /// Firmware built with `MSEQ_MODE=master`.
         elf: PathBuf,
     },
-    /// Slave mode: the board follows MIDI IN 1's clock and transport, then quits; as desktop mseq.
+    /// Slave mode: the board follows MIDI IN's clock and transport, then quits; as desktop mseq.
     Slave {
         /// Firmware built with `MSEQ_MODE=slave`.
         elf: PathBuf,
@@ -124,7 +124,7 @@ fn main() -> Result<ExitCode> {
 fn master(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
     let board_out = Capture::port(&cli.out)?;
     let desktop_out = Capture::new_virtual(DESKTOP_OUT)?;
-    let mut inputs = Outputs::open(&cli.in1, Some(DESKTOP_IN))?;
+    let mut inputs = Outputs::open(&cli.midi_in, Some(DESKTOP_IN))?;
     let mut board = boot_in_c(cli, elf, "master", &board_out, &mut inputs)?;
     ensure!(
         board_out.wait_for(&[START], Duration::from_secs(2)),
@@ -202,7 +202,7 @@ fn master(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
 fn slave(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
     let board_out = Capture::port(&cli.out)?;
     let desktop_out = Capture::new_virtual(DESKTOP_OUT)?;
-    let mut inputs = Outputs::open(&cli.in1, Some(DESKTOP_IN))?;
+    let mut inputs = Outputs::open(&cli.midi_in, Some(DESKTOP_IN))?;
     let mut board = boot(elf, &cli.logs.join("slave.log"), &board_out)?;
     // A slave plays nothing before its clock source starts: it can move to C now.
     move_to_c(&board, &mut inputs)?;
@@ -380,7 +380,7 @@ fn slave(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
 /// semitone, then 11 more, back to C, then at random by CC 22, then back to C. The scenario leaves
 /// the store in C.
 fn store(cli: &Cli, elf: &Path, report: &mut Report) -> Result<()> {
-    let mut inputs = Outputs::open(&cli.in1, None)?;
+    let mut inputs = Outputs::open(&cli.midi_in, None)?;
     // The key the last boot saved.
     let mut saved = 0;
     for (run, change) in [

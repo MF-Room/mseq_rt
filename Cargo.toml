@@ -1,6 +1,6 @@
 [package]
 name = "mseq_rt"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2024"
 license = "LGPL-2.1-only"
 readme = "README.md"
@@ -59,6 +59,15 @@ embedded-graphics = "0.8.2"
 micromath = "2.2.0"
 # The version the HAL's RNG implements.
 rand_core = "0.9.3"
+# USB MIDI: embassy's USB host, its MIDI class and its Synopsys OTG driver, on the HAL and RTIC,
+# timed by embassy-time on the uptime clock, whose timers wait in embassy's generic queue.
+embassy-usb = { version = "0.7.0", default-features = false, features = ["host"] }
+embassy-usb-synopsys-otg = { version = "0.5.0", features = ["host"] }
+embassy-sync = "0.9.0"
+embassy-futures = "0.1.2"
+embassy-time = { version = "0.5.2", features = ["tick-hz-1_000_000"] }
+embassy-time-driver = "0.2.3"
+embassy-time-queue-utils = { version = "0.3.2", features = ["generic-queue-16"] }
 
 # The guide's examples: an app's own stored types, its random choices, and what `load/` reads.
 [dev-dependencies]

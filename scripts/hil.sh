@@ -4,8 +4,8 @@
 #
 # Usage: scripts/hil.sh [master|slave|store]...   (all three by default)
 #
-# The host output wired to the board's MIDI IN 1 and the host input wired to its MIDI OUT are found
-# by name: set MIDI_IN1 and MIDI_OUT to override the defaults (ESI MIDIMATE eX MIDI 1 and 2). RTT
+# The host output wired to the board's MIDI IN and the host input wired to its MIDI OUT are found
+# by name: set MIDI_IN and MIDI_OUT to override the defaults (ESI MIDIMATE eX MIDI 1 and 2). RTT
 # logs go to target/hil/.
 set -euo pipefail
 
