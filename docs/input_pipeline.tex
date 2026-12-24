@@ -1,0 +1,172 @@
+% Schematic of the MIDI data's path on the board, for developers: the three inputs, every buffer
+% and task their messages go through, up to the app and the steps, then MIDI OUT. It draws
+% src/board/midi/input.rs, src/board/usb.rs, src/board/midi/output.rs and the tasks of
+% src/board/mod.rs: change it with them. Nothing in the user docs links to it.
+% input_pipeline.svg is generated from this file: edit this one, then regenerate it with
+%   pdflatex input_pipeline.tex && pdftocairo -svg input_pipeline.pdf input_pipeline.svg
+%
+% The style is architecture.tex's: Libertine and Inconsolata at 8 pt, drawn at paper size, square
+% boxes, straight arrows, Okabe-Ito tints with darkened outlines. Purple is the hardware, orange
+% where the data waits (with its size), grey the code that moves it (with its priority on a black
+% disc), green the app and sky blue mseq_core. Every connector is black and thicker than the box
+% outlines; data moves on solid lines, calls are dashed. Box titles are in bold, code identifiers
+% in \texttt.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[tt=false, type1=true]{libertine}
+\usepackage[varqu]{zi4}
+\usepackage[libertine]{newtxmath}
+\usetikzlibrary{backgrounds}
+\renewcommand{\small}{\fontsize{8}{10}\selectfont}
+% White background with a margin, so the figure stays readable in GitHub's dark mode
+\tikzset{every picture/.append style={show background rectangle, inner frame sep=6pt,
+                                      background rectangle/.style={fill=white}}}
+
+\begin{document}
+\definecolor{cG}{HTML}{009E73}  % the app: Okabe-Ito bluish green
+\definecolor{cA}{HTML}{E69F00}  % where the data waits: Okabe-Ito orange
+\definecolor{cB}{HTML}{56B4E9}  % mseq_core: Okabe-Ito sky blue
+\definecolor{cC}{HTML}{9467BD}  % the hardware: purple
+% Coordinates in cm, y pointing up. The inputs' rows are y = 6, 4.65 and 3.3, and they meet at
+% queue(). The two channels' rows are y = 5.65 and 3.65, MIDI OUT's row y = 0.9, the losses' row
+% y = 7.7, and the legend's y = -0.3. The columns' left edges are the x of the \node lines.
+\begin{tikzpicture}[
+    x=1cm, y=1cm, font=\small,
+    % Boxes are placed by the middle of their left edge, so lines along a row stay straight
+    obj/.style   = {draw=black!60, thin, align=center, inner sep=1.5pt, anchor=west,
+                    minimum height=0.8cm},
+    hw/.style    = {obj, fill=cC!30, draw=cC!70!black},
+    buf/.style   = {obj, fill=cA!35, draw=cA!70!black},
+    task/.style  = {obj, fill=black!4},
+    app/.style   = {obj, fill=cG!20, draw=cG!70!black},
+    core/.style  = {obj, fill=cB!35, draw=cB!70!black},
+    tall/.style  = {minimum height=1.15cm},
+    lbl/.style   = {inner sep=1.5pt, align=center},
+    link/.style  = {line width=0.8pt},
+    ar/.style    = {link, -latex},
+    call/.style  = {ar, densely dashed},
+    % A task's RTIC priority, on its box: 4 interrupts every lower one
+    prio/.style  = {circle, fill=black, text=white, font=\small\bfseries, inner sep=0pt,
+                    minimum size=3.6mm},
+  ]
+
+  %% ============================== the jacks
+  \node[hw, minimum width=2.2cm] (thru) at (0,7.7) {\textbf{MIDI THRU}\\DIN};
+  \node[hw, minimum width=2.2cm] (in) at (0,6) {\textbf{MIDI IN}\\DIN, input 0};
+  \node[hw, minimum width=2.2cm] (sync) at (0,4.65) {\textbf{MIDI SYNC}\\DIN, input 1};
+  \node[hw, tall, minimum width=2.2cm] (usb) at (0,3.3)
+    {\textbf{USB MIDI}\\USB-C, input 2\\The device sends\\when asked};
+  \node[hw, minimum width=2.2cm] (out) at (0,0.9) {\textbf{MIDI OUT}\\DIN};
+
+  %% ============================== the hardware's buffers
+  \node[buf, tall, minimum width=2.4cm] (rx1) at (2.8,6)
+    {\textbf{USART1 RX}\\1 byte, read\\within 320\,\textmu s};
+  \node[buf, tall, minimum width=2.4cm] (rx2) at (2.8,4.65)
+    {\textbf{USART2 RX}\\1 byte, read\\within 320\,\textmu s};
+  \node[buf, minimum width=2.4cm] (fifo) at (2.8,3.3) {\textbf{RX FIFO}\\OTG\_FS's, 640 B};
+  \node[buf, minimum width=2.4cm] (tx1) at (2.8,0.9) {\textbf{USART1 TX}\\1 byte};
+
+  %% ============================== the interrupts
+  \node[task, tall, minimum width=2.7cm] (midi1) at (5.8,6)
+    {\textbf{\texttt{midi1}}\\USART1's interrupt\\Parses the bytes};
+  \node[task, tall, minimum width=2.7cm] (midi2) at (5.8,4.65)
+    {\textbf{\texttt{midi2}}\\USART2's interrupt\\Parses the bytes};
+  \node[task, tall, minimum width=2.7cm] (usbirq) at (5.8,3.3)
+    {\textbf{\texttt{usb\_interrupt}}\\embassy's, not ours\\Copies the bytes};
+  \node[task, tall, minimum width=2.7cm] (midi1tx) at (5.8,0.9)
+    {\textbf{\texttt{midi1}}\\USART1's interrupt\\One byte per TXE};
+
+  %% ============================== USB MIDI's task
+  \node[buf, tall, minimum width=1.6cm] (usbbuf) at (9.1,3.3)
+    {\textbf{\texttt{buf}}\\64 B, one\\transfer};
+  \node[task, tall, minimum width=2.7cm] (usbmidi) at (11.3,3.3)
+    {\textbf{\texttt{usb\_midi}}\\Asks for a transfer\\Skips SysEx, parses};
+
+  %% ============================== where the inputs meet
+  \node[task, minimum width=1.8cm, minimum height=4.1cm] (queue) at (14.6,4.65)
+    {\textbf{\texttt{queue()}}\\Tags each\\message with\\its input, and\\sorts it\\[4pt]In master\\mode, drops\\transport};
+
+  %% ============================== the channels and their tasks
+  \node[buf, tall, minimum width=2.8cm] (inputs) at (17,5.65)
+    {\textbf{Input channel}\\64 messages\\Notes, CCs, PCs, bends};
+  \node[buf, tall, minimum width=2.8cm] (transport) at (17,3.65)
+    {\textbf{Transport channel}\\64 messages\\Slave mode only};
+  \node[task, tall, minimum width=3.1cm] (handle) at (20.4,5.65)
+    {\textbf{\texttt{handle\_input}}\\Batches of one\\input's messages};
+  \node[task, minimum width=3.1cm, minimum height=1.5cm] (slave) at (20.4,3.65)
+    {\textbf{\texttt{slave\_transport}}\\Follows the first input\\to send, until 500 ms\\after its last Clock};
+
+  %% ============================== the app, the steps and MIDI OUT's queue
+  \node[app, tall, minimum width=2.8cm] (app) at (24.1,5.65)
+    {\textbf{\texttt{App}}\\\texttt{handle\_input},\\\texttt{update}, \ldots};
+  \node[core, minimum width=2.8cm, minimum height=1.5cm] (steps) at (24.1,3.65)
+    {\textbf{Steps}, mseq\_core's\\\texttt{seq.clock()},\\\texttt{seq.transport()},\\\texttt{seq.tick()}};
+  \node[task, tall, minimum width=2.8cm] (master) at (24.1,1.85)
+    {\textbf{\texttt{master\_clock}}\\RTC wakeup\\Master mode only};
+  \node[core, minimum width=2.6cm, minimum height=3.3cm] (ctrl) at (27.5,4.65)
+    {\textbf{\texttt{MidiController}}\\mseq\_core's\\Notes and\\the clock out};
+  \node[buf, tall, minimum width=2.6cm] (outq) at (27.5,0.9)
+    {\textbf{MIDI OUT queue}\\511 B, 160 ms\\of wire time};
+
+  %% ============================== the losses
+  \node[buf, tall, minimum width=4.2cm] (losses) at (14.6,7.7)
+    {\textbf{\texttt{LOSSES}}, per input\\Bad bytes, from \texttt{midi1}, \texttt{midi2}\\Full channels, from \texttt{queue()}};
+  \node[task, tall, minimum width=3.1cm] (report) at (20.4,7.7)
+    {\textbf{\texttt{report\_losses}}\\Once a second\\at most};
+  \node[hw, tall, minimum width=2.8cm] (rtt) at (24.1,7.7)
+    {\textbf{RTT log}\\Through the\\debug probe};
+
+  %% ============================== the legend, one row under the rest
+  \foreach \s/\t/\x in {hw/Hardware/0, buf/Where the data waits/2.8, task/Code that moves it/6.6,
+                        app/The app/10.4, core/mseq\_core/13}
+    \node[\s, minimum width=0.4cm, minimum height=0.3cm, label={[lbl]east:\t}] at (\x,-0.3) {};
+  \node[prio] (legendprio) at (16,-0.3) {4};
+  \node[lbl, anchor=west] at (legendprio.east) {Its priority, 4 is the highest};
+  \draw[ar] (20.4,-0.3) -- ++(0.6,0) node[lbl, right] {Data};
+  \draw[call] (22.6,-0.3) -- ++(0.6,0) node[lbl, right] {A call, or a wake};
+
+  %% ============================== the priorities
+  \foreach \t/\p in {midi1/4, midi2/4, usbirq/3, midi1tx/4, usbmidi/2, handle/2, slave/3,
+                     master/3, report/1}
+    \node[prio] at (\t.north east) {\p};
+
+  %% ============================== connectors
+  % MIDI THRU copies MIDI IN without the chip
+  \draw[ar] (in.north) -- (thru.south) node[lbl, pos=0.5, right] {In hardware};
+  % Each input's row, to queue()
+  \draw[ar] (in.east) -- (rx1.west);
+  \draw[ar] (rx1.east) -- (midi1.west);
+  \draw[ar] (midi1.east) -- (queue.west |- midi1.east) node[lbl, pos=0.5, above] {Messages};
+  \draw[ar] (sync.east) -- (rx2.west);
+  \draw[ar] (rx2.east) -- (midi2.west);
+  \draw[ar] (midi2.east) -- (queue.west |- midi2.east) node[lbl, pos=0.5, above] {Messages};
+  \draw[ar] (usb.east |- fifo.west) -- (fifo.west);
+  \draw[ar] (fifo.east) -- (usbirq.west);
+  \draw[ar] (usbirq.east) -- (usbbuf.west);
+  \draw[ar] (usbbuf.east) -- (usbmidi.west);
+  \draw[ar] (usbmidi.east) -- (queue.west |- usbmidi.east);
+  % usb_interrupt wakes usb_midi once the transfer is in buf
+  \draw[call] (usbirq.south) -- ++(0,-0.4) -| (usbmidi.south) node[lbl, pos=0.25, below] {Wakes};
+  % queue() sorts the messages into the two channels, and counts what doesn't fit
+  \draw[ar] (queue.east |- inputs.west) -- (inputs.west);
+  \draw[ar] (queue.east |- transport.west) -- (transport.west);
+  \draw[ar] (queue.north) -- (queue.north |- losses.south) node[lbl, pos=0.5, right] {Dropped};
+  % The channels' tasks, into the app and the steps
+  \draw[ar] (inputs.east) -- (handle.west);
+  \draw[ar] (transport.east) -- (slave.west);
+  \draw[call] (handle.east) -- (app.west);
+  \draw[call] (slave.east) -- (steps.west);
+  \draw[call] (steps.north) -- (app.south) node[lbl, pos=0.5, right] {Calls};
+  \draw[call] (master.north) -- (steps.south) node[lbl, pos=0.5, right] {Ticks};
+  % What the app and the steps send, out through MIDI OUT
+  \draw[ar] (app.east) -- (ctrl.west |- app.east);
+  \draw[ar] (steps.east) -- (ctrl.west |- steps.east);
+  \draw[ar] (ctrl.south) -- (outq.north);
+  \draw[ar] (outq.west) -- (midi1tx.east) node[lbl, pos=0.5, above] {Bytes, in order, Clock included};
+  \draw[ar] (midi1tx.west) -- (tx1.east);
+  \draw[ar] (tx1.west) -- (out.east);
+  % The losses, logged
+  \draw[ar] (losses.east) -- (report.west);
+  \draw[ar] (report.east) -- (rtt.west);
+\end{tikzpicture}
+\end{document}

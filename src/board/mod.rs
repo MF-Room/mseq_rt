@@ -93,6 +93,8 @@ mod chip;
 mod exit;
 mod heap;
 mod hosting;
+// The inputs' whole path, with its buffers and tasks, up to MIDI OUT, is drawn in
+// docs/input_pipeline.tex.
 mod midi;
 mod oled;
 mod options;
