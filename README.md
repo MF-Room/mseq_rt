@@ -76,8 +76,8 @@ versions.
 
 | | Desktop | MSeq board |
 |---|---|---|
-| Inputs (`input_id`) | the order of `desktop::run`'s inputs | 0: MIDI IN 1, 1: MIDI IN 2 |
-| Mode | slave if an input is marked `slave`, which is then the clock source | `MSEQ_MODE=master` or `slave` at build time, else switch SW3; MIDI IN 1 is the clock source |
+| Inputs (`input_id`) | the order of `desktop::run`'s inputs | 0: MIDI IN, 1: MIDI SYNC, 2: USB MIDI, as `input` names them |
+| Mode | slave if an input is marked `slave`, which is then the clock source | `MSEQ_MODE=master` or `slave` at build time, else switch SW3; the clock source is the first input to send transport, until 500 ms after its last Clock |
 | Store | the directory of `Config::new`, 2 MiB | the whole NOR flash, 2 MiB, mounted in 0.4 s (up to 2.4 s once worn evenly) |
 | Screen | printed in the terminal, with `config.show_screen` | the OLED, after a boot animation with the app's name and version; checked every 50 ms |
 | Seed | `config.seed`, else `MSEQ_SEED` at run time, else the OS | `MSEQ_SEED` at build time, else the RNG |
@@ -104,10 +104,10 @@ The board plays as the desktop does, tick for tick, with these differences:
 ## Testing an app
 
 `sim::Sim` runs an app as the board does, on the test's thread, with no MIDI port and no clock:
-each `tick` is a clock, each `input` a message on MIDI IN 1 or 2, and what the app sends comes back
-with the step it went out on. Its store is the board's: the NOR backend on a `RamFlash`, 2 MiB of
-RAM, which keeps what the app wrote for the next sim, as the board's flash keeps it across a reset.
-A bar takes microseconds.
+each `tick` is a clock, each `input` a message on one of the board's inputs, and what the app sends
+comes back with the step it went out on. Its store is the board's: the NOR backend on a `RamFlash`,
+2 MiB of RAM, which keeps what the app wrote for the next sim, as the board's flash keeps it across
+a reset. A bar takes microseconds.
 
 ```rust
 use mseq_rt::sim::{Options, RamFlash, Sim};
@@ -115,7 +115,7 @@ use mseq_rt::sim::{Options, RamFlash, Sim};
 let flash = RamFlash::new();
 let mut sim = Sim::<MyApp>::boot(&flash, Options::default())?;
 sim.ticks(96);                          // a bar, in master mode
-sim.input(0, cc);                       // a message on MIDI IN 1, after step 95
+sim.input(0, cc);                       // a message on MIDI IN, after step 95
 let sent = sim.take_sent();             // every message, with the step it went out on
 assert_eq!(sim.screen()[0], "My app");  // the lines the OLED shows, ASCII only
 sim.finish()?;                          // the closing messages, and the store written
@@ -123,8 +123,8 @@ sim.finish()?;                          // the closing messages, and the store w
 
 * **Steps:** as on the board, the next step is prepared before an input comes in, in master mode:
   what the input changes in `update` plays from the step after.
-* **Slave mode** (`Options { mode: Mode::Slave, .. }`): MIDI IN 1's Start, Stop and Continue drive
-  the sequencer, and each `tick` is a Clock from it. The tempo stays unknown.
+* **Slave mode** (`Options { mode: Mode::Slave, .. }`): the first input to send Start, Stop or
+  Continue drives the sequencer, and each `tick` is a Clock from it. The tempo stays unknown.
 * **The store** is written at once when the app calls `flush`, so an object never reads as busy.
   `RamFlash::mount` fills the store before a run, or reads it after.
 * **Side by side:** each sim gives its app its own mode and seed, so tests run in parallel.
@@ -156,7 +156,7 @@ make hil      # hardware-in-the-loop tests
 `make hil` plays the demo on the board against the demo on the desktop, through
 [`tester/`](tester), and checks that both play the same, tick for tick: in master mode, in slave
 mode, and with the store across reboots. It needs an STLink on the board, and a host MIDI output
-and input wired to the board's MIDI IN 1 and MIDI OUT (`MIDI_IN1` and `MIDI_OUT` name them; by
+and input wired to the board's MIDI SYNC and MIDI OUT (`MIDI_SYNC` and `MIDI_OUT` name them; by
 default an ESI MIDIMATE eX's MIDI 1 and 2).
 
 `make program` needs no probe: [mseq_link](https://github.com/MF-Room/mseq_link), checked out

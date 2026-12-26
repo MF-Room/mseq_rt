@@ -16,15 +16,16 @@ fn handle_input(
 # }
 ```
 
-`input_id` is the input the message came from.
+`input_id` is the input the message came from. `mseq_rt::input` names them:
 
-| `input_id` | On the board | On your computer | On your computer, in slave mode |
-|---|---|---|---|
-| 0 | MIDI IN 1 | `<in>` | `<clock>` |
-| 1 | MIDI IN 2 | Not used | `<in>` |
+| `input_id` | On the board | On your computer |
+|---|---|---|
+| 0, `MIDI_IN` | MIDI IN | `<in>` |
+| 1, `MIDI_SYNC` | MIDI SYNC | `<sync>`, in slave mode |
+| 2, `USB_MIDI` | USB MIDI | Not used |
 
-On your computer, `<in>` and `<clock>` are MIDI ports, given by their numbers to
-`cargo run -- <out> <in>`, or to `cargo run -- -s <out> <clock> <in>` in slave mode. `cargo run`
+On your computer, `<in>` and `<sync>` are MIDI ports, given by their numbers to
+`cargo run -- <out> <in>`, or to `cargo run -- -s <out> <in> <sync>` in slave mode. `cargo run`
 alone lists the ports and asks for them. The section "Master and slave" below explains slave mode.
 
 `input` is the message, a [`MidiMessage`]: `NoteOn`, `NoteOff`, `CC` (a knob or a button), `PC`
@@ -92,25 +93,28 @@ impl<B: Backend> App<B> for Controls {
 }
 ```
 
-- **Releases:** many keyboards release a key with a `NoteOn` of velocity 0, not a `NoteOff`. If
-  the app records or holds notes, treat both as a release.
-- **MIDI THRU** on the board copies MIDI IN 1 in hardware: the app doesn't need to pass on what
-  comes in for it to reach another device.
+**Releases:** many keyboards release a key with a `NoteOn` of velocity 0, not a `NoteOff`. If the
+app records or holds notes, treat both as a release.
 
 ## Master and slave
 
 `mseq_rt::mode()` says which one the app runs in, for the whole run:
 
 - **Master:** the app makes its own clock, at the tempo of `context.set_bpm`.
-- **Slave:** the app follows the clock, Start, Stop and Continue of input 0 (MIDI IN 1 on the
-  board). These don't reach `handle_input`, but the other messages of input 0 do. The tempo is the
-  master's. `context.get_bpm()` is `None` until the app has measured one beat of the master's
-  clock, and again once that clock stops. `update` isn't called while the clock is stopped, so
-  `context_changed` is called instead, to tell the app.
+- **Slave:** the app follows another device's clock, Start, Stop and Continue. These don't reach
+  `handle_input`, and those of the other inputs are dropped. On the board, the app follows the
+  first input to send them, until 500 ms after its last clock. On your computer, it follows
+  `<sync>`. The tempo is the master's. `context.get_bpm()` is `None` until the app has measured
+  one beat of the master's clock, and again once that clock stops. `update` isn't called while the
+  clock is stopped, so `context_changed` is called instead, to tell the app.
 
 On the board, switch SW3 picks the mode, read at boot: MST or SLV. On your computer, `-s` does.
 In master mode, call `context.start()` in `init` to play right away. In slave mode, the app always
 waits for the master's Start, and ignores a `context.start()`.
+
+On the board, plug the master into MIDI SYNC. MIDI THRU copies MIDI SYNC, so the master's clock
+goes on to the next device. When the clock comes from MIDI IN or USB MIDI, such as a USB keyboard's,
+MIDI THRU sends no clock.
 
 ## Random choices
 
@@ -119,9 +123,10 @@ waits for the master's Start, and ignores a `context.start()`.
 choices for the same inputs: `MSEQ_SEED=<seed> cargo run` on your computer, or
 `MSEQ_SEED=<seed> cargo load`, which builds it into the board's firmware.
 
-**API:** [`MidiMessage`], [`mode`], [`seed`], [`App::handle_input`].
+**API:** [`MidiMessage`], [`input`], [`mode`], [`seed`], [`App::handle_input`].
 
 [`MidiMessage`]: https://docs.rs/mseq_core/latest/mseq_core/enum.MidiMessage.html
+[`input`]: https://docs.rs/mseq_rt/latest/mseq_rt/input/index.html
 [`mode`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.mode.html
 [`seed`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.seed.html
 [`App::handle_input`]: https://docs.rs/mseq_rt/latest/mseq_rt/trait.App.html#method.handle_input

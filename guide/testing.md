@@ -6,7 +6,7 @@
 |---|---|
 | `Sim::boot(&flash, options)` | Boots the app with its store on `flash`: `new`, `init`, and step 0 prepared |
 | `sim.ticks(n)` | Plays `n` steps |
-| `sim.input(0, message)` | A message on MIDI IN 1 (`1` for MIDI IN 2) |
+| `sim.input(0, message)` | A message on MIDI IN (`1` for MIDI SYNC, `2` for USB MIDI) |
 | `sim.take_sent()` | What went out since the last call, each message with its step |
 | `sim.screen()` | The screen's lines, as the board shows them |
 | `sim.finish()` | Ends the run, and writes the store |
@@ -147,7 +147,8 @@ The template's `tests/record.rs` tests its example app with the objects of `res/
 ## What else to test
 
 - **Slave mode:** `Options { mode: Mode::Slave, ..Options::default() }`. Then
-  `sim.input(0, MidiMessage::Start)` starts the app, and each tick is a clock from the master.
+  `sim.input(1, MidiMessage::Start)` starts the app, as a master on MIDI SYNC would, and each tick
+  is a clock from it.
 - **The screen:** `sim.screen()` gives its lines, cut as the board cuts them.
 - **What fits the board:** `make test` also checks that `res/` fits the board's store, and that the
   app's heap stays under half of the board's.
