@@ -11,11 +11,11 @@
 //!
 //! | Function | Pins | Peripheral |
 //! |---|---|---|
-//! | MIDI IN, input 0 | PB3 | USART1 RX |
-//! | MIDI SYNC, input 1 | PA3 | USART2 RX |
+//! | MIDI IN, input 0 | PA3 | USART2 RX |
+//! | MIDI SYNC, input 1 | PB3 | USART1 RX |
 //! | USB MIDI, input 2: USB-C host port USB2, from the v1.1 board | PA11 D-, PA12 D+, PB9 power on, PB5 power fault, PB8 device plugged in, PA5 LED | OTG_FS |
 //! | MIDI OUT | PA15 | USART1 TX |
-//! | MIDI THRU | | Copies MIDI IN in hardware |
+//! | MIDI THRU | | Copies MIDI SYNC in hardware |
 //! | Master/slave switch (SW3) | PA1 | MST pulls it low, SLV high |
 //! | NOR flash (W25Q16JV, 2 MiB), the store | PB13 SCK, PB14 MISO, PB15 MOSI, PB12 CS | SPI2 |
 //! | FRAM (MB85RS256B), unused | PB10 CS, pulled up | SPI2 |
@@ -38,8 +38,8 @@
 //!
 //! | Task | Priority | Kind | Description |
 //! |---|---|---|---|
-//! | `midi1` | 4 | USART1 | MIDI IN: parses the bytes into messages and queues them. MIDI OUT: hands USART1 the queued bytes |
-//! | `midi2` | 4 | USART2 | MIDI SYNC: parses the bytes into messages and queues them |
+//! | `midi1` | 4 | USART1 | MIDI SYNC: parses the bytes into messages and queues them. MIDI OUT: hands USART1 the queued bytes |
+//! | `midi2` | 4 | USART2 | MIDI IN: parses the bytes into messages and queues them |
 //! | `master_clock` | 3 | RTC_WKUP | Master mode: ticks the sequencer |
 //! | `slave_transport` | 3 | async | Slave mode: picks the clock source, applies its transport, ticks on its Clock, measures its BPM, and clears it 500 ms after its last Clock |
 //! | `usb_interrupt` | 3 | OTG_FS | USB MIDI: embassy's OTG_FS driver |
@@ -309,7 +309,7 @@ mod app {
             midi::serial_config(),
             &mut rcc,
         )
-        .expect("USART1 for MIDI IN and MIDI OUT");
+        .expect("USART1 for MIDI SYNC and MIDI OUT");
         let (tx, rx1) = serial.split();
         let rx2: Rx<USART2> = Serial::rx(
             dp.USART2,
@@ -317,7 +317,7 @@ mod app {
             midi::serial_config(),
             &mut rcc,
         )
-        .expect("USART2 for MIDI SYNC");
+        .expect("USART2 for MIDI IN");
         let usb = usb::init(
             usb::Pins {
                 dm: gpioa.pa11,
@@ -377,8 +377,8 @@ mod app {
         (
             Shared { seq },
             Local {
-                in1: InPort::new(rx1, MIDI_IN, inputs.clone(), transport.clone()),
-                in2: InPort::new(rx2, MIDI_SYNC, inputs, transport),
+                in1: InPort::new(rx1, MIDI_SYNC, inputs.clone(), transport.clone()),
+                in2: InPort::new(rx2, MIDI_IN, inputs, transport),
                 out: OutPort::new(tx, out_consumer),
                 master,
                 panel,

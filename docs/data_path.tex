@@ -52,8 +52,8 @@
 
   %% ============================== the jacks
   \node[hw, minimum width=2.2cm] (thru) at (0,7.7) {\textbf{MIDI THRU}\\DIN};
-  \node[hw, minimum width=2.2cm] (in) at (0,6) {\textbf{MIDI IN}\\DIN, input 0};
-  \node[hw, minimum width=2.2cm] (sync) at (0,4.65) {\textbf{MIDI SYNC}\\DIN, input 1};
+  \node[hw, minimum width=2.2cm] (sync) at (0,6) {\textbf{MIDI SYNC}\\DIN, input 1};
+  \node[hw, minimum width=2.2cm] (in) at (0,4.65) {\textbf{MIDI IN}\\DIN, input 0};
   \node[hw, tall, minimum width=2.2cm] (usb) at (0,3.3)
     {\textbf{USB MIDI}\\USB-C, input 2\\The device sends\\when asked};
   \node[hw, minimum width=2.2cm] (out) at (0,0.9) {\textbf{MIDI OUT}\\DIN};
@@ -131,13 +131,13 @@
     \node[prio] at (\t.north east) {\p};
 
   %% ============================== connectors
-  % MIDI THRU copies MIDI IN without the chip
-  \draw[ar] (in.north) -- (thru.south) node[lbl, pos=0.5, right] {In hardware};
+  % MIDI THRU copies MIDI SYNC without the chip
+  \draw[ar] (sync.north) -- (thru.south) node[lbl, pos=0.5, right] {In hardware};
   % Each input's row, to queue()
-  \draw[ar] (in.east) -- (rx1.west);
+  \draw[ar] (sync.east) -- (rx1.west);
   \draw[ar] (rx1.east) -- (midi1.west);
   \draw[ar] (midi1.east) -- (queue.west |- midi1.east) node[lbl, pos=0.5, above] {Messages};
-  \draw[ar] (sync.east) -- (rx2.west);
+  \draw[ar] (in.east) -- (rx2.west);
   \draw[ar] (rx2.east) -- (midi2.west);
   \draw[ar] (midi2.east) -- (queue.west |- midi2.east) node[lbl, pos=0.5, above] {Messages};
   \draw[ar] (usb.east |- fifo.west) -- (fifo.west);

@@ -1,7 +1,7 @@
 //! MIDI on the PCB's DIN ports, at 31250 baud, 8N1:
 //!
-//! - MIDI IN: USART1 RX on PB3. MIDI THRU copies it in hardware.
-//! - MIDI SYNC: USART2 RX on PA3.
+//! - MIDI IN: USART2 RX on PA3.
+//! - MIDI SYNC: USART1 RX on PB3. MIDI THRU copies it in hardware.
 //! - MIDI OUT: USART1 TX on PA15.
 //!
 //! USB MIDI, the third input, is in `board::usb`.
