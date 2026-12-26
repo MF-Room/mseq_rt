@@ -41,8 +41,7 @@ The board runs the app as your computer does, step for step, with these differen
 the board doesn't answer, it asks for the bootloader: hold BOOT, press and release RESET, then
 release BOOT. The app takes about 4 s to write.
 
-**API:** [`HEAP_SIZE`], [`STORE_BYTES`], [`Mode`], and mseq_rt's README, which compares the two
-platforms in detail.
+**API:** [`HEAP_SIZE`], [`STORE_BYTES`], [`Mode`].
 
 [`HEAP_SIZE`]: https://docs.rs/mseq_rt/latest/mseq_rt/constant.HEAP_SIZE.html
 [`STORE_BYTES`]: https://docs.rs/mseq_rt/latest/mseq_rt/constant.STORE_BYTES.html
