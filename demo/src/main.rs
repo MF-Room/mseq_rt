@@ -23,7 +23,7 @@ fn main() -> Result<(), mseq_rt::desktop::Error> {
         .skip(1)
         .map(|arg| arg.parse().expect("a MIDI port number"))
         .collect::<Vec<u32>>();
-    // One input, as MIDI IN 1 in master mode: the desktop makes its own clock.
+    // One input, as MIDI IN in master mode: the desktop makes its own clock.
     let input = MidiInParam {
         ignore: Ignore::Time,
         port: ports.get(1).copied(),

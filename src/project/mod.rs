@@ -35,9 +35,9 @@
 //! them, whatever their types were before, and their names are free. What the app made and should
 //! keep, `cargo dump` reads first, into files of `res/`: see [`Stored`].
 //!
-//! In a test, [`Objects::write_sim`] writes the objects into the board's flash in the
-//! [`sim`](crate::sim), as `cargo load` does: a test that `res/` fits the board. [`read_sim`]
-//! reads it back, as `cargo dump` does.
+//! In a test, [`load_sim`] runs the app's own `load/` on `res/`, and writes the objects into the
+//! board's flash in the [`sim`](crate::sim), as `cargo load` does. [`read_sim`] reads it back, as
+//! `cargo dump` does.
 
 mod board;
 mod desktop;
@@ -53,7 +53,7 @@ use std::process::ExitCode;
 pub use board::{read_board, write_board};
 pub use desktop::{play_desktop, read_desktop};
 pub use firmware::build_firmware;
-pub use objects::Objects;
+pub use objects::{Objects, load_sim};
 pub use stored::{Stored, read_sim};
 
 /// Runs a command, `run`, with the program's arguments: sets the log up first, and prints its

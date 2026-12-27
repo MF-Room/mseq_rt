@@ -12,6 +12,23 @@ use objshelf::{self, MAX_NAME_LEN, ObjShelf, Storable};
 use crate::desktop::{FsBackend, FsError};
 use crate::sim::{RamBackend, RamFlash};
 
+/// Runs `read`, the app's own `load/`, on `res`, and writes its objects into `flash`, the board's
+/// NOR flash in the [`sim`](crate::sim), as `cargo load` writes them into the board's.
+/// `cargo load`, in a test.
+///
+/// As with `cargo load`, the store is emptied first. It fails where `cargo load` would, with an
+/// error of `read` or of [`Objects::write_sim`]. Boot the app on the flash with
+/// [`Sim::boot`](crate::sim::Sim::boot), and read it back with [`read_sim`](super::read_sim).
+pub fn load_sim(
+    flash: &RamFlash,
+    res: &Path,
+    read: impl FnOnce(&Path, &mut Objects) -> Result<(), Box<dyn Error>>,
+) -> Result<(), Box<dyn Error>> {
+    let mut objects = Objects::default();
+    read(res, &mut objects)?;
+    objects.write_sim(flash)
+}
+
 /// The objects that `res/` gives the store, by name: the app's own `load/` adds them.
 #[derive(Default)]
 pub struct Objects {

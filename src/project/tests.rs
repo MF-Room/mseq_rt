@@ -173,6 +173,28 @@ fn write_sim_empties_the_store_first() {
 }
 
 #[test]
+fn load_sim_runs_read_on_res_and_writes_its_objects() {
+    let flash = RamFlash::new();
+    load_sim(&flash, Path::new("res"), |res, objects| {
+        assert_eq!(res, Path::new("res"));
+        objects.insert("patterns/bass", 9u32)
+    })
+    .unwrap();
+
+    let mut store = flash.mount().unwrap();
+    assert_eq!(stored(&mut store), [("patterns/bass".into(), 9)]);
+}
+
+#[test]
+fn load_sim_gives_the_error_of_read() {
+    let e = load_sim(&RamFlash::new(), Path::new("res"), |_, _| {
+        Err("res/bass.toml: no notes".into())
+    })
+    .unwrap_err();
+    assert_eq!(e.to_string(), "res/bass.toml: no notes");
+}
+
+#[test]
 fn write_sim_names_an_object_over_the_cache() {
     let mut objects = Objects::default();
     objects.insert("small", 1u32).unwrap();

@@ -20,9 +20,8 @@ fn screen(context: &Context, pattern: &str) -> String {
 }
 ```
 
-The board checks the screen every 50 ms and redraws it when the text changes. The clock waits
-while `screen` runs: format a few values, and read nothing from the store. `mseq_rt::text_lines`
-gives the lines as the screen shows them, for a test.
+The board redraws the screen when the text changes. `mseq_rt::text_lines` gives the lines as the
+screen shows them, for a test.
 
 ## The log
 
@@ -36,16 +35,8 @@ Log with the [log] crate's macros: `error!`, `warn!`, `info!`, `debug!`.
 So debug on your computer, or in a test (see [Testing](testing)): both run the app as the
 board does, step for step.
 
-## Random choices
-
-`mseq_rt::seed()` gives a random number, new on each run, to seed your app's random generator. The
-log shows it at startup. To play a run again, with the same choices for the same input:
-`MSEQ_SEED=<seed> cargo run` on your computer, or `MSEQ_SEED=<seed> cargo load`, which builds it
-into the board's firmware.
-
-**API:** [`App::screen`], [`text_lines`], [`seed`], [log].
+**API:** [`App::screen`], [`text_lines`], [log].
 
 [`App::screen`]: https://docs.rs/mseq_rt/latest/mseq_rt/trait.App.html#method.screen
 [`text_lines`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.text_lines.html
-[`seed`]: https://docs.rs/mseq_rt/latest/mseq_rt/fn.seed.html
 [log]: https://docs.rs/log

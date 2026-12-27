@@ -1,5 +1,5 @@
-//! MIDI IN: each input's USART interrupt parses the bytes it receives and queues the messages they
-//! complete.
+//! The MIDI inputs: each DIN input's USART interrupt parses the bytes it receives and queues the
+//! messages they complete. USB MIDI's task queues its messages the same way.
 
 use core::fmt;
 use core::sync::atomic::{AtomicU32, Ordering};
@@ -13,18 +13,19 @@ use stm32f4xx_hal::{
     serial::{self, Instance, Rx},
 };
 
-use super::{CC, CLOCK, CONTINUE, NOTE_OFF, NOTE_ON, PC, PITCH_BEND, START, STOP};
+use super::{CC, CLOCK, CONTINUE, INPUTS, NOTE_OFF, NOTE_ON, PC, PITCH_BEND, START, STOP, name};
 
-/// Channel messages of both inputs, with the id of their input, for `handle_input`.
+/// Channel messages of the inputs, with the id of their input, for `handle_input`.
 pub const INPUT_CAPACITY: usize = 64;
 pub type InputSender = Sender<'static, (usize, MidiMessage), INPUT_CAPACITY>;
 pub type InputReceiver = Receiver<'static, (usize, MidiMessage), INPUT_CAPACITY>;
 
-/// Transport (Clock, Start, Stop, Continue) of the clock source, for `slave_transport`. One FIFO
-/// with one consumer, so it is applied in arrival order.
+/// Transport (Clock, Start, Stop, Continue) of the inputs in slave mode, with the id of their
+/// input, for `slave_transport`, which picks the clock source among them. One FIFO with one
+/// consumer, so it is applied in arrival order.
 pub const TRANSPORT_CAPACITY: usize = 64;
-pub type TransportSender = Sender<'static, MidiMessage, TRANSPORT_CAPACITY>;
-pub type TransportReceiver = Receiver<'static, MidiMessage, TRANSPORT_CAPACITY>;
+pub type TransportSender = Sender<'static, (usize, MidiMessage), TRANSPORT_CAPACITY>;
+pub type TransportReceiver = Receiver<'static, (usize, MidiMessage), TRANSPORT_CAPACITY>;
 
 /// A MIDI input: its USART receiver, and where its messages go.
 ///
@@ -35,8 +36,8 @@ pub struct InPort<U: Instance> {
     id: usize,
     parser: MidiParser,
     inputs: InputSender,
-    /// `Some` on the clock source of a slave. Elsewhere transport is dropped, as the desktop drops
-    /// it from an input that is not the clock source.
+    /// `Some` in slave mode. In master mode transport is dropped, as the desktop drops it from an
+    /// input that is not the clock source.
     transport: Option<TransportSender>,
 }
 
@@ -77,21 +78,30 @@ impl<U: Instance> InPort<U> {
         let Some(message) = self.parser.parse(byte) else {
             return;
         };
-        let full = if message.is_transport() {
-            self.transport
-                .as_mut()
-                .is_some_and(|transport| is_full(transport.try_send(message)))
-        } else {
-            is_full(self.inputs.try_send((self.id, message)))
-        };
-        if full {
-            LOSSES[self.id].dropped.fetch_add(1, Ordering::Relaxed);
-        }
+        queue(self.id, message, &mut self.inputs, self.transport.as_mut());
+    }
+}
+
+/// Queues a message of the input `id`: a channel message for the app, transport for the clock in
+/// slave mode, where `transport` is `Some`, or dropped. What doesn't fit is counted as dropped.
+pub fn queue(
+    id: usize,
+    message: MidiMessage,
+    inputs: &mut InputSender,
+    transport: Option<&mut TransportSender>,
+) {
+    let full = if message.is_transport() {
+        transport.is_some_and(|transport| is_full(transport.try_send((id, message))))
+    } else {
+        is_full(inputs.try_send((id, message)))
+    };
+    if full {
+        LOSSES[id].dropped.fetch_add(1, Ordering::Relaxed);
     }
 }
 
 /// What each input lost since the last report, by input id.
-static LOSSES: [Losses; 2] = [Losses::new(), Losses::new()];
+static LOSSES: [Losses; INPUTS] = [const { Losses::new() }; INPUTS];
 
 /// What an input lost: counted in its interrupt, which must not log.
 struct Losses {
@@ -166,7 +176,7 @@ pub fn report_losses() {
     for (id, losses) in LOSSES.iter().enumerate() {
         let lost = losses.take();
         if lost.any() {
-            warn!(target: "midi", "MIDI IN {} losses: {lost}", id + 1);
+            warn!(target: "midi", "{} losses: {lost}", name(id));
         }
     }
 }
@@ -191,7 +201,7 @@ fn is_full<T>(sent: Result<(), TrySendError<T>>) -> bool {
 /// - **Running status**: a channel message may omit its status byte and reuse the
 ///   previous one, so the status is kept separately from the data bytes.
 /// - A status byte arriving mid-message is a resync point, not data.
-struct MidiParser {
+pub struct MidiParser {
     /// Status byte currently in effect, retained across messages for running status.
     /// `None` until a supported channel status byte is seen.
     status: Option<u8>,
@@ -201,7 +211,7 @@ struct MidiParser {
 }
 
 impl MidiParser {
-    const fn new() -> Self {
+    pub const fn new() -> Self {
         Self {
             status: None,
             data: [0; 2],
@@ -209,7 +219,8 @@ impl MidiParser {
         }
     }
 
-    fn parse(&mut self, byte: u8) -> Option<MidiMessage> {
+    /// The message `byte` completes, if any.
+    pub fn parse(&mut self, byte: u8) -> Option<MidiMessage> {
         match byte {
             // System Real-Time: single bytes that can interleave with a message in
             // flight, so they are answered without disturbing the buffer. The ones we do

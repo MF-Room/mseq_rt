@@ -5,7 +5,7 @@ use log::{debug, info};
 use mseq_core::{Conductor, Context, InputQueue, MidiController, MidiMessage};
 
 use crate::Mode;
-use crate::board::midi::output::MidiOut;
+use crate::board::midi::{self, output::MidiOut};
 use crate::board::rtc_clock::Timestamp;
 
 /// What a call that can tick the sequencer did.
@@ -151,7 +151,7 @@ impl<A: Conductor> Sequencer<A> {
         if self.finished {
             return;
         }
-        debug!(target: "midi", "MIDI IN {}: {batch:?}", input_id + 1);
+        debug!(target: "midi", "{}: {batch:?}", midi::name(input_id));
         self.context
             .handle_input(input_id, &mut self.app, &mut self.controller, batch);
     }
